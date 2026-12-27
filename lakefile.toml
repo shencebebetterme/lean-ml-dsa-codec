@@ -1,0 +1,10 @@
+name = "ml-dsa-codec"
+version = "0.1.0"
+defaultTargets = ["MlDsa"]
+
+[leanOptions]
+autoImplicit = false
+warningAsError = true
+
+[[lean_lib]]
+name = "MlDsa"
