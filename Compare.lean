@@ -19,15 +19,21 @@ private def compareLists (label : String) (got want : List Nat) : IO Unit := do
       throw (IO.userError s!"{label}[{index}] = {x}, expected {y}")
     index := index + 1
 
-private def check {α : Type} (codec : Codec α) (flatten : α → List Nat)
+private def check {α β : Type} [BEq β] {codec : Codec α} (impl : Implementation codec β)
+    (flatten : β → List Nat)
     (label : String) (bs : Bytes) (expected : String) : IO Unit := do
-  match codec.decode bs with
+  let spec := codec.decode bs
+  let machine := impl.decode bs
+  unless machine == spec.map impl.represent do
+    throw (IO.userError s!"{label} word model disagrees with specification")
+  if let some x := spec then compareLists (label ++ " spec byte") (codec.encode x) bs
+  match machine with
   | none =>
     unless expected == "reject" do throw (IO.userError s!"{label} unexpectedly rejected")
   | some x =>
     if expected == "reject" then throw (IO.userError s!"{label} unexpectedly accepted")
     compareLists (label ++ " coefficient") (flatten x) (← csv expected)
-    compareLists (label ++ " byte") (codec.encode x) bs
+    compareLists (label ++ " word byte") (impl.encode x) bs
 
 private def checkLine (level name kind wire answer : String) : IO Unit := do
   let s : Level ← match level with
@@ -39,17 +45,12 @@ private def checkLine (level name kind wire answer : String) : IO Unit := do
   unless bs.all (· < 256) do throw (IO.userError "wire contains a non-byte")
   let msg := s!"ML-DSA-{level} {name}/{kind}"
   match kind with
-  | "pk" => check s.publicKey (fun (rho, t) => rho ++ t) msg bs answer
-  | "sk" => check s.expandedKey (fun (rho, key, tr, a, b, t) =>
-      rho ++ key ++ tr ++ (a ++ b ++ t).map Field.reprZ) msg bs answer
-  | "w1" => check s.w1 id msg bs answer
-  | "sig" =>
-    check s.rustSignature (fun (c, z, rows) =>
-      c ++ z.map Field.reprZ ++ rows.flatMap fun r => r.length :: r) msg bs answer
-    let model := Rust.decode s bs
-    unless model == (s.rustSignature.decode bs).map Rust.toFields do
-      throw (IO.userError s!"{msg} word model disagrees with signed specification")
-    if let some fields := model then compareLists (msg ++ " word") (Rust.encode s fields) bs
+  | "pk" => check (Rust.publicKey s) (fun (rho, t) => rho ++ t) msg bs answer
+  | "sk" => check (Rust.expandedKey s) (fun (rho, key, tr, a, b, t) =>
+      rho ++ key ++ tr ++ a ++ b ++ t) msg bs answer
+  | "w1" => check (Rust.w1 s) id msg bs answer
+  | "sig" => check (Rust.signature s) (fun (c, z, rows) =>
+      c ++ z ++ rows.flatMap fun r => r.length :: r) msg bs answer
   | _ => throw (IO.userError "unknown record type")
 
 /-- Independent manifest of the pinned ACVP groups and named boundary cases.

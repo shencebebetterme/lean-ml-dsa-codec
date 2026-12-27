@@ -1,3 +1,4 @@
+import MlDsa.Scalar
 import CryptoAutomation.Sequence
 import MlDsa.Chunks
 
@@ -58,33 +59,40 @@ def signed (k : Nat) (w : Width) (a b : Nat) (cap : a + b < 2 ^ w.bits) :
 
 /-! Modular representatives used by ml-dsa::algebra::BaseField. -/
 namespace Field
-abbrev q : Nat := 8380417
 
 def reprZ (x : Int) : Nat := if x < 0 then (q + x).toNat else x.toNat
-def sub (x y : Nat) : Nat :=
-  let t := x + q - y
-  if t < q then t else t - q
 
-def norm (y : Nat) : Nat := if y ≤ q / 2 then y else q - y
+theorem repr_lt {x : Int} {a b : Nat} (small : a + b < q) (hx : InRange a b x) :
+    reprZ x < q := by
+  unfold InRange at hx
+  unfold reprZ
+  split <;> omega
 
 theorem offset_exact {x : Int} {a b : Nat} (small : a + b < q) (hx : InRange a b x) :
     reprZ x < q ∧ (reprZ x ≤ b ∨ q - a ≤ reprZ x) ∧
     b + q < 2 ^ 32 ∧ sub b (reprZ x) = offset b x := by
+  rw [sub_val (by omega) (repr_lt small hx)]
   unfold InRange at hx
   unfold q at small
-  simp only [sub, offset, reprZ, q]
+  simp only [offset, reprZ, q]
   split <;> split <;> omega
 
 theorem unoffset_exact {y a b : Nat} (small : a + b < q) (hy : y ≤ a + b) :
     sub b y = reprZ (unoffset b y) := by
+  rw [sub_val (by omega) (by omega)]
   unfold q at small
   unfold unoffset
-  simp only [sub, reprZ, q]
+  simp only [reprZ, q]
   split <;> split <;> omega
 
 theorem norm_exact {x : Int} (h : x.natAbs ≤ q / 2) : norm (reprZ x) = x.natAbs := by
+  have hr : reprZ x < q := by
+    unfold q at h
+    simp only [reprZ, q]
+    split <;> omega
+  rw [norm_val hr]
   unfold q at h
-  simp only [norm, reprZ, q]
+  simp only [reprZ, q]
   split <;> split <;> omega
 
 end Field

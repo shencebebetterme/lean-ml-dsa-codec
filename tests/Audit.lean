@@ -6,3 +6,7 @@ import MlDsa
 #print axioms MlDsa.Rust.decode_exact
 #print axioms MlDsa.Rust.canonical
 #print axioms MlDsa.Rust.roundtrip
+#print axioms MlDsa.Rust.expanded_decode
+#print axioms MlDsa.Rust.expanded_canonical
+#print axioms MlDsa.Rust.public_decode
+#print axioms MlDsa.Rust.w1_decode

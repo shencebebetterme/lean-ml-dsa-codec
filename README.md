@@ -26,13 +26,16 @@ Rust.decode s bs = some fields → Rust.encode s fields = bs
 ```
 
 Read [the exact statements and proofs](MlDsa/Rust.lean), then follow the small
-lemmas below. The proof library uses Lean's standard library only.
+lemmas below. The library uses the pinned Lean toolchain and a local copy of
+the shared automation package.
 
 | Question | Checked result |
 | --- | --- |
 | Does a parse accept exactly the canonical encodings of valid values? | [`Codec.exact`, `injective`, `rejects_iff`](MlDsa/Codec.lean) |
 | Can an OR or shift silently lose a coefficient? | [`insert_exact`, `fill_exact`, `extract_exact`](MlDsa/Word.lean) |
 | What crosses the boundary between blocks? | [`run_spec`, `pack_refines`, `unpack_refines`](MlDsa/Chunks.lean) for 3, 4, 6, 10, 13, 18 and 20 bits |
+| Do block implementations agree with all four wire formats? | [`Implementation`](MlDsa/Implementation.lean) and [`public_decode`, `expanded_decode`, `w1_decode`](MlDsa/KeyFormats.lean) |
+| Do field subtraction and maximum-norm checks fit in u32? | [`sub_val`, `norm_val`, `maxNorm_lt`](MlDsa/Scalar.lean) |
 | How are negative coefficients and the infinity norm represented? | [`offset_exact`, `unoffset_exact`, `norm_exact`](MlDsa/Range.lean) |
 | Can empty rows or zero padding create ambiguity? | [`parse_sound`, `parse_complete`](MlDsa/Hint.lean) and [`dense_canonical`](MlDsa/Dense.lean) |
 | Which checks does RustCrypto add to sigDecode? | [`rust_decode_iff`, `signature_exact`](MlDsa/Formats.lean) |
@@ -68,8 +71,8 @@ test seeds, checks them against the expected bytes, constructs 75 w₁ vectors
 from public coefficients, parses 360 ACVP signatures and exercises 48
 hand-designed boundary cases. [The Rust emitter](interop/src/main.rs) returns
 actual decoded coefficients. [The Lean checker](Compare.lean) compares those
-coefficients, re-encoded bytes, accept/reject decisions and both Lean signature
-implementations. An independent manifest checks every case identifier, object
+coefficients, re-encoded bytes, accept/reject decisions and both Lean
+implementations for every object type. An independent manifest checks every case identifier, object
 type and expected outcome exactly once. [Negative controls](tests/negative.py)
 exercise repeated or missing cases, altered fields and malformed test records.
 

@@ -14,7 +14,10 @@ lake env leanchecker MlDsa
 lake env leanexport MlDsa -- \
     MlDsa.Rust.encode_exact MlDsa.Rust.decode_exact \
     MlDsa.Rust.canonical MlDsa.Rust.roundtrip \
-    MlDsa.Level.signature_exact MlDsa.Level.lengths_checked \
+    MlDsa.Rust.expanded_decode MlDsa.Rust.expanded_canonical \
+    MlDsa.Rust.public_decode MlDsa.Rust.w1_decode MlDsa.Field.maxNorm_lt \
+    MlDsa.Implementation.roundtrip MlDsa.Implementation.represent_injective \
+    MlDsa.Implementation.rejects_iff MlDsa.Level.signature_exact MlDsa.Level.lengths_checked \
     MlDsa.Hint.mark_scan MlDsa.Hint.dense_canonical \
     MlDsa.Codec.injective MlDsa.Codec.rejects_iff |
     lake env nanoda_bin tests/nanoda.json

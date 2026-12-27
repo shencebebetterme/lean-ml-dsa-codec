@@ -77,7 +77,7 @@ theorem decodeZ_exact (bs : Bytes) :
     rw [← capacity s] at hb
     rw [show p.decode bs = _ from he, Option.filter_some, decide_eq_true hb]
     simp only [ite_true, Option.map_some, List.map_map]
-    congr 1
+    apply congrArg some
     apply List.map_congr_left
     intro x hx
     exact Field.unoffset_exact (small s) (Nat.le_of_lt_succ (hb x hx))
@@ -87,7 +87,7 @@ theorem decodeZ_exact (bs : Bytes) :
     rw [hn]
     rfl
 
-abbrev Bounded (z : List Nat) : Prop := ∀ y ∈ z, Field.norm y < s.params.bound
+abbrev Bounded (z : List Nat) : Prop := Field.maxNorm z < s.params.bound
 
 def decode (bs : Bytes) : Option Fields :=
   let c := Codec.raw s.params.challenge
@@ -121,8 +121,8 @@ theorem decode_exact (bs : Bytes) :
     | some z =>
       have hv := ((s.response.exact _ _).mp hz).1
       have test : Bounded s (z.map Field.reprZ) ↔ s.NormOK z := by
-        rw [s.rust_norm_iff hv]
-        simp [Bounded]
+        rw [s.rust_norm_iff hv, Bounded, Field.maxNorm_lt _ (by cases s <;> decide)]
+        simp
       cases hintResult with
       | none => rfl
       | some h =>

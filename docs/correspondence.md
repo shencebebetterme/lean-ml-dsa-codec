@@ -13,6 +13,17 @@ executes the unmodified crates in [Cargo.lock](../interop/Cargo.lock).
 | [ml-dsa param.rs](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/param.rs) | [Formats](../MlDsa/Formats.lean) composes fixed-size products for Algorithms 22–28. |
 | [Signature::decode](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/lib.rs#L103-L132) and [algebra.rs](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/algebra.rs) | [Rust](../MlDsa/Rust.lean) proves equivalence with the strict signed specification on all inputs. |
 
+[Scalar](../MlDsa/Scalar.lean) models unsigned 32-bit subtraction, the
+conditional reduction in [the field implementation](https://github.com/RustCrypto/KEMs/blob/65955a2b65e1e212887a5c5b99ced39819bdccb2/module-lattice/src/algebra.rs#L74-L77)
+and the maximum of the response norms. A selection is modeled by its value.
+The statement about a successful signature parse includes the strict norm
+threshold. [Implementation](../MlDsa/Implementation.lean) composes refined
+parsers, while [KeyFormats](../MlDsa/KeyFormats.lean) instantiates the
+interface for both keys, w1 and the signature. Its checked range wrapper
+represents an unused digit by an explicit failure. The Rust bit unpacker
+asserts its input range for keys, so only well-formed keys are compared
+at runtime.
+
 ## Proof strategy
 
 1. Represent a little-endian stream by a natural number and an explicit digit

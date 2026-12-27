@@ -22,3 +22,18 @@ private def small := Hint.codec 3 4 (by decide)
 -- RustCrypto checks the norm before returning the decoded signature.
 #guard (Level.dsa44.signature.decode (List.replicate 2420 0)).isSome
 #guard (Rust.decode .dsa44 (List.replicate 2420 0)).isNone
+
+-- The unsigned comparison includes the center, with the next value reflected.
+#guard Field.norm 4190208 == 4190208
+#guard Field.norm 4190209 == 4190208
+#guard Field.sub 4 (Field.q - 4) == 8
+#guard Field.sub 4 8 == Field.q - 4
+#guard Field.maxNorm [0, 3, Field.q - 5, 1] == 5
+
+-- The checked interface rejects unused codes and truncated key fields.
+#guard ((Rust.secretVector .dsa44 1).decode (7 :: List.replicate 95 0)).isNone
+#guard ((Rust.secretVector .dsa65 1).decode (9 :: List.replicate 127 0)).isNone
+#guard ((Rust.w1 .dsa44).decode (44 :: List.replicate 767 0)).isNone
+#guard ((Rust.publicKey .dsa44).decode (List.replicate 1311 0)).isNone
+#guard ((Rust.expandedKey .dsa44).decode (List.replicate 128 0 ++ [7] ++
+  List.replicate (2560 - 129) 0)).isNone
