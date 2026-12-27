@@ -1,9 +1,12 @@
 # From source to statements
 
-The implementation boundary is a manually written Lean model. A full proof
-of Rust semantics, panics, allocator behavior, constant-time execution or
-compiler correctness would require additional work. The pinned Rust comparison
-executes the unmodified crates in [Cargo.lock](../interop/Cargo.lock).
+The left side of the equivalence theorems runs a combination of generated
+operands, block expressions and handwritten loops. The pinned Rust
+comparison executes the unmodified crates in [Cargo.lock](../interop/Cargo.lock).
+The translator, correspondence of Rust types to Lean types, semantics of the
+surrounding loops and crate APIs are reviewed assumptions. The proofs do not
+cover general Rust semantics, borrowing, allocation, panics, constant-time
+execution or compiler correctness.
 
 | Source at published revision | Model and invariant |
 | --- | --- |
@@ -23,6 +26,62 @@ interface for both keys, w1 and the signature. Its checked range wrapper
 represents an unused digit by an explicit failure. The Rust bit unpacker
 asserts its input range for keys, so only well-formed keys are compared
 at runtime.
+
+## From Rust syntax to the checked definitions
+
+[scripts/lift.py](../scripts/lift.py) uses Cargo's registry cache. It verifies
+the SHA-256 digest of each original archive against a pinned value and the
+oracle lockfile. It passes the selected unmodified files to a separate,
+[locked Rust tool](../lift/Cargo.toml). No checkout of RustCrypto is needed.
+
+| Input | Archive SHA-256 | Terms generated |
+|---|---|---|
+| [module-lattice 0.2.6](https://github.com/RustCrypto/KEMs/blob/65955a2b65e1e212887a5c5b99ced39819bdccb2/module-lattice/src/encoding.rs#L91-L144) | `fd2d44726fa99101900dbaee1ee3821fecffe3eac435ac75ffa18be3a538e8aa` | `start`, `packStep`, `writeBlock`, `mask`, `readBlock`, `unpackStep` |
+| [ml-dsa 0.1.3](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/lib.rs#L115-L128) | `38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f` | `rejectNorm` |
+
+The tool parses with `syn`. [Wrapper checks](../lift/src/main.rs) require
+the expected iterator, variable bindings, prefix copies, assignment targets
+and rejection branch. [Expression translation](../lift/src/expr.rs) maps
+supported operations recursively. It specializes `F::Int` to u32 and
+the accumulator to u128. The field projection reads the unsigned component.
+A call to `infinity_norm` is bound to the separate fold model in
+[Scalar](../MlDsa/Scalar.lean). The compiler's type inference and name
+resolution are outside this translation.
+
+[Memory](../MlDsa/Source/Memory.lean) supplies the byte primitives.
+A load copies exactly one block into the start of a zeroed 16-byte buffer.
+A store peels 16 bytes by logical shifts and takes the required prefix.
+[Refinement](../MlDsa/Source/Refinement.lean) supplies the two enumerations,
+proves their arithmetic meaning and relates the generated comparison to
+a strict bound. [Chunks](../MlDsa/Chunks.lean) proves the capacity and exact
+input lengths and composes these operations across all blocks. The check
+on width 12 survives translation. No ML-DSA width enters it, so this proof
+does not establish any property of the ML-KEM 12-bit codec.
+
+From the repository root, with the pinned Lean and Rust tools installed, run
+
+```sh
+lake build MlDsa
+python3 scripts/lift.py --check --proof-tests
+```
+
+Running `python3 scripts/lift.py` without flags refreshes
+[Generated.lean](../MlDsa/Source/Generated.lean) and both upstream
+[MIT notices](../third_party/). Changes must be reviewed before updating a
+pin. The script expects the standard Cargo registry archive cache.
+
+The mutation checks modify only disposable copies of the two source files.
+They first compile an unchanged baseline, then check the translator or the
+specified Lean theorem. A compiler error elsewhere fails the test.
+
+| Change in the temporary source | Expected result |
+|---|---|
+| Switch the accumulator update from OR to XOR | Reject the assignment |
+| Copy a value-count prefix instead of a byte-count prefix | Reject the slice |
+| Use a strict greater-than rejection guard | Reject the unsupported operator |
+| Reverse the direction of the extraction shift | `unpackStep_eq` must fail |
+| Move the 12-bit special case to 13 bits | `unpackStep_eq` must fail |
+| Only reject when the norm equals the bound | `norm_iff` must fail |
 
 ## Proof strategy
 

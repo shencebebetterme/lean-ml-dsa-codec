@@ -1,4 +1,4 @@
-import MlDsa.Word
+import MlDsa.Source.Refinement
 
 /-!
 The block algorithm agrees with a single little-endian conversion across
@@ -17,31 +17,53 @@ structure Layout where
 
 def Layout.Good (l : Layout) : Prop :=
   0 < l.src ∧ l.src ≤ 32 ∧ 0 < l.dst ∧ l.dst < 32 ∧
-  l.src * l.read = l.dst * l.write ∧ l.src * l.read ≤ 128
+  l.src * l.read = l.dst * l.write ∧ l.src * l.read ≤ 128 ∧
+  (l.dst = 8 ∨ (l.src = 8 ∧ l.dst ≠ 12))
 
 theorem Layout.shift_safe {l : Layout} (h : l.Good) {j : Nat} (hj : j < l.read) :
     l.src * j < 128 := by
   have := Nat.mul_lt_mul_of_pos_left hj h.1
-  exact Nat.lt_of_lt_of_le this h.2.2.2.2.2
+  exact Nat.lt_of_lt_of_le this h.2.2.2.2.2.1
 
 /-- The final extraction in each chunk still uses a valid u128 shift.
 The separate u32 mask shift is covered by the strict destination bound. -/
 theorem Layout.extract_shift_safe {l : Layout} (h : l.Good) {j : Nat} (hj : j < l.write) :
     l.dst * j < 128 ∧ l.dst < 32 := by
-  obtain ⟨_, _, hd, hw, he, hc⟩ := h
+  obtain ⟨_, _, hd, hw, he, hc, _⟩ := h
   have := Nat.mul_lt_mul_of_pos_left hj hd
   exact ⟨Nat.lt_of_lt_of_le this (he ▸ hc), hw⟩
+
+/-- The runtime path uses both generated Rust blocks. The intermediate
+word-only model below proves the same transport in either direction. -/
+def Layout.block (l : Layout) (xs : List Nat) : List Nat :=
+  if l.dst = 8 then Source.encodeBlock l.src l.write xs
+  else Source.decodeBlock l.dst l.read l.write xs
+
+theorem Layout.block_eq {l : Layout} (hl : l.Good) {xs : List Nat}
+    (h : Fits (2^l.src) l.read xs) :
+    l.block xs = transcode l.src l.dst l.write xs := by
+  obtain ⟨_, hs, _, hd, he, hc, kind⟩ := hl
+  have fit : l.src * xs.length ≤ 128 := by rw [h.1]; exact hc
+  rw [transcode_exact hd h.2 fit, block]
+  split
+  next out =>
+    rw [out] at he ⊢
+    exact Source.encodeBlock_exact hs h.2 fit (by omega)
+  next out =>
+    obtain ⟨inp, other⟩ := kind.resolve_left out
+    rw [inp] at h hc ⊢
+    exact Source.decodeBlock_exact hd other _ h (by omega)
 
 def run (l : Layout) : Nat → List Nat → List Nat
   | 0, _ => []
   | n + 1, xs =>
-    transcode l.src l.dst l.write (xs.take l.read) ++ run l n (xs.drop l.read)
+    l.block (xs.take l.read) ++ run l n (xs.drop l.read)
 
 theorem run_spec {l : Layout} (hl : l.Good) {n : Nat} {xs : List Nat}
     (hx : Fits (2 ^ l.src) (n * l.read) xs) :
     Fits (2 ^ l.dst) (n * l.write) (run l n xs) ∧
     value (2 ^ l.dst) (run l n xs) = value (2 ^ l.src) xs := by
-  obtain ⟨_, _, _, hd, he, hc⟩ := hl
+  have ⟨_, _, _, hd, he, hc, _⟩ := hl
   have cap : (2 ^ l.src) ^ l.read = (2 ^ l.dst) ^ l.write := by
     rw [← Nat.pow_mul, ← Nat.pow_mul, he]
   induction n generalizing xs with
@@ -59,7 +81,7 @@ theorem run_spec {l : Layout} (hl : l.Good) {n : Nat} {xs : List Nat}
     obtain ⟨hrec, erec⟩ := ih hr
     have bound := value_lt ht.2
     rw [ht.1, cap] at bound
-    rw [run, transcode_exact hd ht.2 (by rw [ht.1]; exact hc)]
+    rw [run, Layout.block_eq hl ht, transcode_exact hd ht.2 (by rw [ht.1]; exact hc)]
     constructor
     · refine ⟨by rw [List.length_append, length_digits, hrec.1, Nat.succ_mul, Nat.add_comm], ?_⟩
       intro x h

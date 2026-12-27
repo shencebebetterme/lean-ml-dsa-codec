@@ -13,7 +13,9 @@ lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlDsa
 lake env leanexport MlDsa -- \
-    MlDsa.Word.lowMask_eq MlDsa.Word.Layout.shift_safe MlDsa.Word.Layout.extract_shift_safe \
+    MlDsa.Source.Memory.zero_copy MlDsa.Source.Memory.take_peel MlDsa.Source.packLoop_eq \
+    MlDsa.Source.encodeBlock_exact MlDsa.Source.decodeBlock_exact MlDsa.Source.norm_iff \
+    MlDsa.Word.Layout.block_eq MlDsa.Word.lowMask_eq MlDsa.Word.Layout.shift_safe MlDsa.Word.Layout.extract_shift_safe \
     MlDsa.Rust.encode_exact MlDsa.Rust.decode_exact \
     MlDsa.Rust.canonical MlDsa.Rust.roundtrip \
     MlDsa.Rust.expanded_decode MlDsa.Rust.expanded_canonical \
@@ -26,6 +28,14 @@ lake env leanexport MlDsa -- \
     lake env nanoda_bin tests/nanoda.json
 
 if [[ ${1:-} == --lean ]]; then exit 0; fi
+cargo fmt --manifest-path lift/Cargo.toml --check
+cargo clippy --locked --manifest-path lift/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path lift/Cargo.toml
+if [[ ${1:-} == --all ]]; then
+    python3 scripts/lift.py --check --proof-tests
+else
+    python3 scripts/lift.py --check
+fi
 lake build compare
 cargo fmt --manifest-path interop/Cargo.toml --check
 cargo clippy --locked --manifest-path interop/Cargo.toml -- -D warnings

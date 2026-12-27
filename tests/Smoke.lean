@@ -22,6 +22,14 @@ private def small := Hint.codec 3 4 (by decide)
 #guard small.decode [0, 1, 0, 0, 2, 1, 2] == none
 #guard small.decode [0, 1, 0, 0, 2, 2, 5] == none
 
+-- Generated little-endian reads, writes and norm guard.
+#guard (Source.readBlock [0, 128, 254, 255] 4).toNat == 0xfffe8000
+#guard Source.writeBlock 0xabcdef001234 4 == [0x34, 0x12, 0, 0xef]
+#guard Source.encodeBlock 3 3 [0, 1, 2, 3, 4, 5, 6, 7] == [136, 198, 250]
+#guard Source.decodeBlock 3 3 8 [136, 198, 250] == [0, 1, 2, 3, 4, 5, 6, 7]
+#guard Source.rejectNorm [1, Field.q - 3] 3
+#guard !Source.rejectNorm [1, Field.q - 3] 4
+
 -- The all-zero wire has z = gamma1. FIPS sigDecode can parse it, while
 -- RustCrypto checks the norm before returning the decoded signature.
 #guard (Level.dsa44.signature.decode (List.replicate 2420 0)).isSome

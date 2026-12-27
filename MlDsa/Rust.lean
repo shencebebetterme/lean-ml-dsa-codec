@@ -91,7 +91,7 @@ theorem decodeZ_exact (bs : Bytes) :
     rw [hn]
     rfl
 
-abbrev Bounded (z : List Nat) : Prop := Field.maxNorm z < s.params.bound
+abbrev Bounded (z : List Nat) : Prop := Source.rejectNorm z s.params.bound = false
 
 def decode (bs : Bytes) : Option Fields :=
   let c := Codec.raw s.params.challenge
@@ -128,7 +128,7 @@ theorem decode_exact (bs : Bytes) :
     | some z =>
       have hv := ((s.response.exact _ _).mp hz).1
       have test : Bounded s (z.map Field.reprZ) ↔ s.NormOK z := by
-        rw [s.rust_norm_iff hv, Bounded, Field.maxNorm_lt _ (by cases s <;> decide)]
+        rw [s.rust_norm_iff hv, Bounded, Source.norm_iff, Field.maxNorm_lt _ (by cases s <;> decide)]
         simp
       cases hintResult with
       | none => rfl

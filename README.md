@@ -12,8 +12,12 @@ failures.
 
 The implementation model follows [RustCrypto ml-dsa 0.1.3](https://docs.rs/ml-dsa/0.1.3/ml_dsa/)
 and [module-lattice 0.2.6](https://docs.rs/module-lattice/0.2.6/module_lattice/).
-The correspondence to compiled Rust is tested. The proof covers Lean functions
-and makes no claim about signature validity, timing, code generation or the security of ML-DSA.
+A [Rust syntax translator](lift/src/main.rs) reads the original crates and
+generates [the core packing expressions and signature norm guard](MlDsa/Source/Generated.lean).
+Lean proves facts about the generated terms and handwritten control flow.
+[Runtime comparisons](interop/src/main.rs) exercise the original APIs. The
+claims concern wire formats. Signature validity, timing, code generation
+and the security of ML-DSA are outside their scope.
 
 ## Start with the result
 
@@ -34,6 +38,8 @@ the shared automation package.
 | Does a parse accept exactly the canonical encodings of valid values? | [`Codec.exact`, `injective`, `rejects_iff`](MlDsa/Codec.lean) |
 | Can an OR or shift silently lose a coefficient? | [`insert_exact`, `fill_exact`, `lowMask_eq`, `extract_exact`](MlDsa/Word.lean) |
 | What crosses the boundary between blocks? | [`run_spec`, `pack_refines`, `unpack_refines`](MlDsa/Chunks.lean) for 3, 4, 6, 10, 13, 18 and 20 bits |
+| Do the translated expressions compute the specified digits? | [`encodeBlock_exact`, `decodeBlock_exact`, `norm_iff`](MlDsa/Source/Refinement.lean) |
+| What happens to unused bytes in the load buffer? | [`take_peel`, `fromLE_exact`, `zero_copy`](MlDsa/Source/Memory.lean) |
 | Do block implementations agree with all four wire formats? | [`Implementation`](MlDsa/Implementation.lean) and [`public_decode`, `expanded_decode`, `w1_decode`](MlDsa/KeyFormats.lean) |
 | Do field subtraction and maximum-norm checks fit in u32? | [`sub_val`, `norm_val`, `maxNorm_lt`](MlDsa/Scalar.lean) |
 | How are negative coefficients and the infinity norm represented? | [`offset_exact`, `unoffset_exact`, `norm_exact`](MlDsa/Range.lean) |
@@ -54,6 +60,20 @@ at this API boundary. Both results are executable [regressions](tests/Smoke.lean
 
 Lengths in bytes are computed and checked by [`Level.lengths_checked`](MlDsa/Formats.lean).
 
+## What connects the proof to Rust?
+
+Start with the [generated `unpackStep`](MlDsa/Source/Generated.lean).
+It shifts a u128 accumulator, truncates to u32, masks the result and
+tests whether the width is 12. A [layout proof](MlDsa/Chunks.lean) rules
+out that last branch for all seven ML-DSA widths. The same functions
+run inside the executable signature and key models.
+
+CI checks the archive digests, regenerates every selected expression
+and runs six [source mutation tests](scripts/lift.py). Three are rejected
+by the translator. Three produce valid Lean terms but fail the original
+proofs at the expected declarations. See the [correspondence map](docs/correspondence.md)
+for the handwritten structures, assumptions and reproducible commands.
+
 ## Reproduce
 
 Use Linux x86-64, Bash and elan with the pinned `lean-toolchain`. The Rust
@@ -63,8 +83,8 @@ fetches pinned ACVP data on first use. Run from the repository root.
 ```bash
 lake build                   # all Lean proof modules
 scripts/check.sh --lean      # smoke tests, axiom audit, kernel and Nanoda replay
-scripts/check.sh             # additionally compare 60 records using bundled fixtures
-scripts/check.sh --all       # full pinned ACVP sample, 633 differential records
+scripts/check.sh             # regenerate the lifted terms and compare 60 records
+scripts/check.sh --all       # proof mutation checks, ACVP and 633 differential records
 ```
 
 The full run derives 75 public keys and 75 expanded keys from public NIST
