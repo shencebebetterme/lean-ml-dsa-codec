@@ -53,8 +53,8 @@ Lengths in bytes are computed and checked by [`Level.lengths_checked`](MlDsa/For
 ## Reproduce
 
 Use Linux x86-64, Bash and elan with the pinned `lean-toolchain`. The Rust
-comparison uses rustup with `rust-toolchain.toml`. The full run needs Python ≥ 3.10
-and network access on first use. Run from the repository root.
+comparison uses rustup with `rust-toolchain.toml`. The test harness needs Python ≥ 3.10. The full run also
+fetches pinned ACVP data on first use. Run from the repository root.
 
 ```bash
 lake build                   # all Lean proof modules
@@ -69,7 +69,9 @@ from public coefficients, parses 360 ACVP signatures and exercises 48
 hand-designed boundary cases. [The Rust emitter](interop/src/main.rs) returns
 actual decoded coefficients. [The Lean checker](Compare.lean) compares those
 coefficients, re-encoded bytes, accept/reject decisions and both Lean signature
-implementations. Coverage counts detect a truncated stream.
+implementations. An independent manifest checks every case identifier, object
+type and expected outcome exactly once. [Negative controls](tests/negative.py)
+exercise repeated or missing cases, altered fields and malformed test records.
 
 [The audit](tests/Audit.lean) checks all library theorems, including private
 helpers. The independent Rust checker [Nanoda](https://github.com/ammkrn/nanoda_lib)

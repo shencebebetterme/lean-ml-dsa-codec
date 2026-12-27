@@ -31,3 +31,4 @@ if [[ ${1:-} == --all ]]; then
 else
     "$oracle" < tests/acvp.txt | .lake/build/bin/compare
 fi
+python3 tests/negative.py

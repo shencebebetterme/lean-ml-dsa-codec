@@ -29,15 +29,14 @@ private def check {α : Type} (codec : Codec α) (flatten : α → List Nat)
     compareLists (label ++ " coefficient") (flatten x) (← csv expected)
     compareLists (label ++ " byte") (codec.encode x) bs
 
-private def checkLine (line : String) : IO (String × String × Bool) := do
-  let [level, name, kind, wire, answer] := line.trimAscii.toString.splitOn " "
-    | throw (IO.userError "expected five fields per record")
+private def checkLine (level name kind wire answer : String) : IO Unit := do
   let s : Level ← match level with
     | "44" => pure .dsa44
     | "65" => pure .dsa65
     | "87" => pure .dsa87
     | _ => throw (IO.userError "invalid parameter set")
   let bs ← csv wire
+  unless bs.all (· < 256) do throw (IO.userError "wire contains a non-byte")
   let msg := s!"ML-DSA-{level} {name}/{kind}"
   match kind with
   | "pk" => check s.publicKey (fun (rho, t) => rho ++ t) msg bs answer
@@ -52,26 +51,40 @@ private def checkLine (line : String) : IO (String × String × Bool) := do
       throw (IO.userError s!"{msg} word model disagrees with signed specification")
     if let some fields := model then compareLists (msg ++ " word") (Rust.encode s fields) bs
   | _ => throw (IO.userError "unknown record type")
-  return (level, kind, answer == "reject")
+
+/-- Independent manifest of the pinned ACVP groups and named boundary cases.
+Each label may appear exactly once with its specified acceptance outcome. -/
+private def expected (full : Bool) : List (String × Bool) :=
+  let accepted := ["positive-inside", "negative-inside", "empty", "zero-index",
+    "two-endpoints", "same-index-next-row", "full"]
+  let rejected := ["positive-equal", "negative-equal", "padding", "decreasing-cuts",
+    "repeated-index", "reversed-row", "oversized-cut", "short", "long"]
+  [("44",0), ("65",1), ("87",2)].flatMap fun (level, group) =>
+    let keys := (List.range (if full then 25 else 1)).flatMap fun i =>
+      ["pk", "sk", "w1"].map fun kind =>
+        (s!"{level}/keyGen-{group*25+i+1}/{kind}", false)
+    let signatures := (List.range (if full then 120 else 1)).map fun i =>
+      (s!"{level}/sigGen-{(i/30)*90 + group*30 + i%30 + 1}/sig", false)
+    keys ++ signatures ++ accepted.map (fun n => (s!"{level}/{n}/sig", false)) ++
+      rejected.map (fun n => (s!"{level}/{n}/sig", true))
 
 def main (args : List String) : IO Unit := do
   let full := args == ["--all"]
   unless full || args.isEmpty do throw (IO.userError "usage: compare [--all]")
   let input ← IO.getStdin
-  let mut counts : Std.HashMap (String × String × Bool) Nat := {}
-  let mut total := 0
+  let manifest := expected full
+  let mut missing := Std.HashMap.ofList manifest
+  unless missing.size == manifest.length do throw (IO.userError "duplicate manifest label")
   repeat
     let line ← input.getLine
     if line.isEmpty then break
-    let key ← checkLine line
-    counts := counts.insert key (counts.getD key 0 + 1)
-    total := total + 1
-  for level in ["44", "65", "87"] do
-    let keys := if full then 25 else 1
-    let signatures := if full then 120 else 1
-    for (kind, reject, wanted) in [("pk", false, keys), ("sk", false, keys), ("w1", false, keys),
-          ("sig", false, signatures + 7), ("sig", true, 9)] do
-      let got := counts.getD (level, kind, reject) 0
-      unless got == wanted do
-        throw (IO.userError s!"{level}/{kind} reject={reject} got {got}, expected {wanted}")
-  IO.println s!"Matched {total} RustCrypto records across ML-DSA-44/65/87."
+    let [level, name, kind, wire, answer] := line.trimAscii.toString.splitOn " "
+      | throw (IO.userError "expected five fields per record")
+    let label := s!"{level}/{name}/{kind}"
+    let some reject := missing[label]? | throw (IO.userError s!"unexpected or repeated {label}")
+    unless (answer == "reject") == reject do throw (IO.userError s!"wrong outcome for {label}")
+    checkLine level name kind wire answer
+    missing := missing.erase label
+  for (label, _) in manifest do
+    if missing.contains label then throw (IO.userError s!"missing {label}")
+  IO.println s!"Matched {manifest.length} RustCrypto records across ML-DSA-44/65/87."
