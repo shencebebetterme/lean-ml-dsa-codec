@@ -78,3 +78,16 @@ checks the exported dependency closure of selected results with a three-axiom
 
 Only use the test harness with public test data. It prints decoded key material
 and makes no attempt to erase buffers.
+
+## Shared Lean tooling
+
+[Word](MlDsa/Word.lean) uses `word_pack` for disjoint insertion and masked
+reads. [Range](MlDsa/Range.lean) and [Dense](MlDsa/Dense.lean) use `map_step`
+to prove inverse properties on reachable elements. The CI audit uses
+`#crypto_audit` to include private and generated theorem declarations.
+
+These are supplied by [lean-crypto-automation](https://github.com/shencebebetterme/lean-crypto-automation).
+A [pinned source snapshot](vendor/lean-crypto-automation/UPSTREAM) is a local
+Lake dependency, so a clean clone needs no credentials for another repository.
+The check script verifies its SHA-256 manifest before building. Regenerate
+it with the upstream `scripts/vendor.py` and review the diff when upgrading.

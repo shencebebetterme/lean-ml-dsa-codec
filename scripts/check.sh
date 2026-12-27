@@ -6,7 +6,8 @@ case "${1:-}" in
     *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
 esac
 
-lake build MlDsa
+(cd vendor/lean-crypto-automation && sha256sum --quiet -c SHA256SUMS)
+lake build MlDsa +CryptoAutomation.Audit
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlDsa

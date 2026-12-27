@@ -1,3 +1,4 @@
+import CryptoAutomation.Sequence
 import MlDsa.Formats
 
 /-!
@@ -31,15 +32,9 @@ private theorem offset_lt {x : Int} {a b : Nat} (hx : InRange a b x) :
   unfold offset
   omega
 
-private theorem map_fuse {α β γ : Type} {f : α → β} {g : β → γ} {h : α → γ}
-    {xs : List α} (agree : ∀ x ∈ xs, g (f x) = h x) :
-    (xs.map f).map g = xs.map h := by
-  rw [List.map_map]
-  exact List.map_congr_left agree
-
 private theorem field_offset {zs : List Int} (hz : s.response.valid zs) :
     (zs.map Field.reprZ).map (Field.sub s.params.gamma) = zs.map (offset s.params.gamma) :=
-  map_fuse (fun x hx => (Field.offset_exact (small s) (hz.2 x hx)).2.2.2)
+  CryptoAutomation.Sequence.map_eq (fun x hx => (Field.offset_exact (small s) (hz.2 x hx)).2.2.2)
 
 private theorem valid_digits {zs : List Int} (hz : s.response.valid zs) :
     (packed (s.params.l * 32) s.params.zWidth.bits).valid (zs.map (offset s.params.gamma)) := by

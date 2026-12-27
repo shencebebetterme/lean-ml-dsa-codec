@@ -1,3 +1,4 @@
+import CryptoAutomation.Sequence
 import MlDsa.Hint
 
 /-! Relate a list of support indices to RustCrypto's 256 Boolean flags per row. -/
@@ -61,9 +62,7 @@ theorem dense_canonical {k cap : Nat} (hc : cap < 256) {bs : Bytes} {rows : Rows
     (codec k cap hc).encode ((rows.map mark).map scan) = bs := by
   obtain ⟨hv, he⟩ := ((codec k cap hc).exact _ _).mp h
   suffices (rows.map mark).map scan = rows by rw [this]; exact he
-  rw [List.map_map]
-  apply List.map_congr_left (g := id) (l := rows) _ |>.trans (List.map_id _)
-  intro r hr
+  map_step r hr
   exact scan_mark (fun i hi => hv.2.2.1 i (List.mem_flatten.mpr ⟨r, hr, hi⟩))
     (hv.2.2.2 _ hr)
 

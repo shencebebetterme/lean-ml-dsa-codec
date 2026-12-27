@@ -1,24 +1,7 @@
-import Lean
+import CryptoAutomation.Audit
 import MlDsa
 
-/-! Audit every theorem declared by a library module, including private helpers. -/
-open Lean Elab Command in
-run_cmd do
-  let env ← getEnv
-  let mut count : Nat := 0
-  for moduleName in env.header.moduleNames, data in env.header.moduleData do
-    if !(`MlDsa).isPrefixOf moduleName then continue
-    for name in data.constNames do
-      let some ci := env.find? name | throwError "unknown declaration {name}"
-      if ci.isAxiom then throwError "unexpected axiom {name}"
-      if !ci.isTheorem then continue
-      count := count + 1
-      let axioms ← liftCoreM <| collectAxioms name
-      for ax in axioms do
-        unless [`propext, `Classical.choice, `Quot.sound].contains ax do
-          throwError "{name} depends on {ax}"
-  if count == 0 then throwError "no theorems checked"
-  logInfo m!"Audited {count} theorem declarations, including generated helpers."
+#crypto_audit CryptoAutomation MlDsa
 
 #print axioms MlDsa.Rust.decode_exact
 #print axioms MlDsa.Rust.canonical

@@ -1,3 +1,4 @@
+import CryptoAutomation.Packing
 import MlDsa.Radix
 
 /-!
@@ -21,21 +22,8 @@ def fill (width offset : Nat) (acc : U128) : List Nat → U128
 theorem insert_exact {a : U128} {i d x : Nat}
     (ha : a.toNat < 2 ^ i) (hx : x < 2 ^ d) (space : i + d ≤ 128) :
     (insert a i x).toNat = a.toNat + 2 ^ i * x ∧ (insert a i x).toNat < 2 ^ (i + d) := by
-  have bnd : a.toNat + 2 ^ i * x < 2 ^ (i + d) := by
-    rw [Nat.pow_add]
-    have h := Nat.mul_le_mul_left (2 ^ i) hx
-    rw [Nat.mul_succ] at h
-    omega
-  have cap := Nat.pow_le_pow_right (n := 2) (by decide) space
-  have fit : x < 2 ^ 128 :=
-    Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega))
-  have shifted : x <<< i < 2 ^ 128 := by
-    rw [Nat.shiftLeft_eq, Nat.mul_comm]
-    omega
-  rw [insert, BitVec.toNat_or, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt fit, Nat.mod_eq_of_lt shifted, Nat.or_comm,
-    ← Nat.shiftLeft_add_eq_or_of_lt ha, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_comm]
-  exact ⟨rfl, bnd⟩
+  unfold insert
+  word_pack
 
 /-- Loop invariant for a partially occupied accumulator. -/
 theorem fill_exact {d i : Nat} {a : U128} {xs : List Nat}
@@ -62,12 +50,8 @@ def extract (d : Nat) (word : U128) (j : Nat) : Nat :=
 
 theorem extract_exact {d : Nat} (hd : d ≤ 32) (word : U128) (j : Nat) :
     extract d word j = word.toNat / (2 ^ d) ^ j % (2 ^ d) := by
-  have hmask : 2 ^ d - 1 < 2 ^ 32 := by
-    have := Nat.pow_le_pow_right (n := 2) (by decide) hd
-    omega
-  simp only [extract, BitVec.toNat_and, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight,
-    BitVec.toNat_ofNat, Nat.mod_eq_of_lt hmask, Nat.and_two_pow_sub_one_eq_mod,
-    Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow _ hd), Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+  unfold extract
+  word_pack
 
 theorem digit_at (b n x j : Nat) (h : j < (digits b n x).length) :
     (digits b n x)[j] = x / b ^ j % b := by

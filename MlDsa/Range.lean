@@ -1,3 +1,4 @@
+import CryptoAutomation.Sequence
 import MlDsa.Chunks
 
 /-!
@@ -36,11 +37,9 @@ def signed (k : Nat) (w : Width) (a b : Nat) (cap : a + b < 2 ^ w.bits) :
         have := hr x hx
         unfold offset
         omega
-      · rw [List.map_map]
-        apply List.map_congr_left (g := id) (l := xs) _ |>.trans (List.map_id _)
-        intro x hx
+      · map_step x hx
         have := hr x hx
-        simp only [Function.comp_apply, offset, unoffset, id]
+        simp only [offset, unoffset]
         omega)
     (by
       intro ys h
@@ -52,11 +51,9 @@ def signed (k : Nat) (w : Width) (a b : Nat) (cap : a + b < 2 ^ w.bits) :
         have := hb y hy
         unfold InRange unoffset
         omega
-      · rw [List.map_map]
-        apply List.map_congr_left (g := id) (l := ys) _ |>.trans (List.map_id _)
-        intro y hy
+      · map_step y hy
         have := hb y hy
-        simp only [Function.comp_apply, offset, unoffset, id]
+        simp only [offset, unoffset]
         omega)
 
 /-! Modular representatives used by ml-dsa::algebra::BaseField. -/
