@@ -38,6 +38,7 @@ the shared automation package.
 | Do field subtraction and maximum-norm checks fit in u32? | [`sub_val`, `norm_val`, `maxNorm_lt`](MlDsa/Scalar.lean) |
 | How are negative coefficients and the infinity norm represented? | [`offset_exact`, `unoffset_exact`, `norm_exact`](MlDsa/Range.lean) |
 | Can empty rows or zero padding create ambiguity? | [`parse_sound`, `parse_complete`](MlDsa/Hint.lean) and [`dense_canonical`](MlDsa/Dense.lean) |
+| Does global preflight give the same result as consuming one row at a time? | [`slices_eq`, `writes_fit`, `decode_eq`, `encode_eq`](MlDsa/RustHint.lean) |
 | Which checks does RustCrypto add to sigDecode? | [`rust_decode_iff`, `signature_exact`](MlDsa/Formats.lean) |
 
 An all-zero string of the correct length illustrates the last distinction.

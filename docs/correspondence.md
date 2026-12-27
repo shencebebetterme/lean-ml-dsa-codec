@@ -37,10 +37,20 @@ at runtime.
    In the 13-bit case eight coefficients use 104 bits, the largest block here.
 4. Decompose the signature as challenge bytes, response and hint. Prove that
    each parser consumes an exact length. The response uses the block theorem
-   and modular subtractions. Hints use the same verified parser on both sides.
+   and unsigned modular subtractions. The [Rust-style hint decoder](../MlDsa/RustHint.lean)
+   first checks the global maximum cut and the entire padding region. It then
+   visits absolute slices, compares adjacent indices, and writes a 256-element
+   vector of flags. The specification consumes prefixes and checks all pairs
+   in a support. The proof relates their successes and failures, including
+   repeated cuts. The fixed-size split into indices and cuts is shared.
 5. The parser invariant retains an existential number of trailing zeros. The
    wire length then fixes this number uniquely. Flattening the rows alone
    would have lost empty rows, so the proof also reconstructs every cut.
+6. Prove the Boolean result at each flag index after any prefix of writes.
+   Every index written by a successful parse is within bounds. Scanning the
+   dense row therefore reconstructs its sorted support. For encoding, a loop
+   records the running position after every row and zero-fills the unused tail.
+   Its two accumulators represent the two regions of Rust's output array.
 
 ## What the tests observe
 

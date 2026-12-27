@@ -37,3 +37,11 @@ private def small := Hint.codec 3 4 (by decide)
 #guard ((Rust.publicKey .dsa44).decode (List.replicate 1311 0)).isNone
 #guard ((Rust.expandedKey .dsa44).decode (List.replicate 128 0 ++ [7] ++
   List.replicate (2560 - 129) 0)).isNone
+
+-- Equal cuts with an empty middle row exercise global preflight and dense writes.
+#guard RustHint.decode 3 4 [0, 255, 0, 0, 2, 2, 3] == some [[0, 255], [], [0]]
+#guard RustHint.decode 3 4 [0, 255, 0, 1, 2, 2, 3] == none
+#guard RustHint.decode 3 4 [0, 0, 0, 0, 2, 2, 3] == none
+#guard RustHint.decode 3 4 [0, 1, 0, 0, 2, 1, 2] == none
+#guard RustHint.decode 3 4 [0, 1, 0, 0, 2, 2, 5] == none
+#guard RustHint.encode 4 [[0, 255], [], [0]] == [0, 255, 0, 0, 2, 2, 3]

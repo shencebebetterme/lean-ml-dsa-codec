@@ -18,6 +18,7 @@ lake env leanexport MlDsa -- \
     MlDsa.Rust.public_decode MlDsa.Rust.w1_decode MlDsa.Field.maxNorm_lt \
     MlDsa.Implementation.roundtrip MlDsa.Implementation.represent_injective \
     MlDsa.Implementation.rejects_iff MlDsa.Level.signature_exact MlDsa.Level.lengths_checked \
+    MlDsa.RustHint.decode_eq MlDsa.RustHint.encode_eq MlDsa.RustHint.writes_fit \
     MlDsa.Hint.mark_scan MlDsa.Hint.dense_canonical \
     MlDsa.Codec.injective MlDsa.Codec.rejects_iff |
     lake env nanoda_bin tests/nanoda.json

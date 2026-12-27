@@ -1,3 +1,4 @@
+import MlDsa.RustHint
 import CryptoAutomation.Sequence
 import MlDsa.Formats
 
@@ -5,7 +6,7 @@ import MlDsa.Formats
 End-to-end refinement for the signature format. The implementation side uses
 modular representatives, u128 blocks and a norm check over unsigned values.
 The specification side uses signed integers and one little-endian conversion.
-Both share the verified sparse-support representation of hints.
+The implementation preflights global cuts and fills dense hint rows.
 -/
 namespace MlDsa.Rust
 open Word Radix
@@ -18,7 +19,7 @@ variable (s : Level)
 def encode (sig : Fields) : Bytes :=
   let w := s.params.zWidth
   let digits := sig.2.1.map (Field.sub s.params.gamma)
-  sig.1 ++ (run w.enc (s.params.l * w.blocks) digits ++ s.hint.encode sig.2.2)
+  sig.1 ++ (run w.enc (s.params.l * w.blocks) digits ++ RustHint.encode s.params.cap sig.2.2)
 
 private theorem small :
     s.params.gamma - 1 + s.params.gamma < Field.q := by cases s <;> decide
@@ -52,6 +53,9 @@ theorem encodeZ_exact {zs : List Int} (hz : s.response.valid zs) :
 
 theorem encode_exact {sig : Signature} (hv : s.signature.valid sig) :
     encode s (toFields sig) = s.signature.encode sig := by
+  have he : RustHint.encode s.params.cap sig.2.2 = s.hint.encode sig.2.2 :=
+    RustHint.encode_eq (by cases s <;> decide) hv.2.2
+  simp only [encode, toFields, he]
   exact congrArg (fun zs => sig.1 ++ (zs ++ s.hint.encode sig.2.2)) (encodeZ_exact s hv.2.1)
 
 def zBytes := s.params.l * 32 * s.params.zWidth.bits
@@ -94,7 +98,7 @@ def decode (bs : Bytes) : Option Fields :=
   let tail := bs.drop c.size
   (c.decode (bs.take c.size)).bind fun hash =>
     (decodeZ s (tail.take (zBytes s))).bind fun z =>
-      (s.hint.decode (tail.drop (zBytes s))).bind fun h =>
+      (RustHint.decode s.params.k s.params.cap (tail.drop (zBytes s))).bind fun h =>
         if Bounded s z then some (hash, z, h) else none
 
 /-- Includes all failures, even for lengths other than a signature's size. -/
@@ -102,6 +106,9 @@ theorem decode_exact (bs : Bytes) :
     decode s bs = (s.rustSignature.decode bs).map toFields := by
   let c := Codec.raw s.params.challenge
   let tail := bs.drop c.size
+  have he : ∀ bytes, RustHint.decode s.params.k s.params.cap bytes = s.hint.decode bytes :=
+    RustHint.decode_eq _ _ (by cases s <;> decide)
+  simp only [decode, he]
   let prefixResult := c.decode (bs.take c.size)
   let hintResult := s.hint.decode (tail.drop (zBytes s))
   let zInput := tail.take (zBytes s)
