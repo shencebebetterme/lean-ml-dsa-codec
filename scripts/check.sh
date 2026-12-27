@@ -32,6 +32,7 @@ cargo clippy --locked --manifest-path interop/Cargo.toml -- -D warnings
 cargo build --locked --release --manifest-path interop/Cargo.toml
 oracle=interop/target/release/mldsa-oracle
 if [[ ${1:-} == --all ]]; then
+    python3 -m unittest discover -s tests -p test_acvp.py
     python3 scripts/acvp.py | cmp - tests/acvp.txt
     python3 scripts/acvp.py --all | "$oracle" | .lake/build/bin/compare --all
 else

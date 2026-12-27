@@ -4,7 +4,11 @@
 import argparse
 import hashlib
 import json
+import sys
+import time
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 REV = "3adf0837732eab0f801b387692b2db2166687208"
@@ -17,18 +21,34 @@ SHA256 = {
 }
 
 
+def download(url):
+    """Retry only transient transport failures. Never retry an integrity error."""
+    for attempt in range(5):
+        try:
+            with urlopen(url, timeout=45) as response:
+                return response.read()
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
+            if isinstance(exc, HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 4:
+                raise
+            delay = 2**attempt
+            print(f"ACVP download failed ({exc}). Retrying in {delay}s.", file=sys.stderr)
+            time.sleep(delay)
+
+
 def read(cache, mode, role):
     folder = f"ML-DSA-{mode}-FIPS204"
     path = cache / f"{folder}.{role}.json"
     if path.is_file():
         data = path.read_bytes()
     else:
-        with urlopen(f"{ROOT}/{folder}/{role}.json", timeout=90) as response:
-            data = response.read()
+        data = download(f"{ROOT}/{folder}/{role}.json")
     if hashlib.sha256(data).hexdigest() != SHA256[mode, role]:
         raise ValueError(f"SHA-256 mismatch for {path}")
-    cache.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    if not path.is_file():
+        cache.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     return json.loads(data)["testGroups"]
 
 
