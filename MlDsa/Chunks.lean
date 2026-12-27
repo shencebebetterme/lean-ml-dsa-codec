@@ -16,13 +16,21 @@ structure Layout where
   write : Nat
 
 def Layout.Good (l : Layout) : Prop :=
-  0 < l.src ∧ l.src ≤ 32 ∧ 0 < l.dst ∧ l.dst ≤ 32 ∧
+  0 < l.src ∧ l.src ≤ 32 ∧ 0 < l.dst ∧ l.dst < 32 ∧
   l.src * l.read = l.dst * l.write ∧ l.src * l.read ≤ 128
 
 theorem Layout.shift_safe {l : Layout} (h : l.Good) {j : Nat} (hj : j < l.read) :
     l.src * j < 128 := by
   have := Nat.mul_lt_mul_of_pos_left hj h.1
   exact Nat.lt_of_lt_of_le this h.2.2.2.2.2
+
+/-- The final extraction in each chunk still uses a valid u128 shift.
+The separate u32 mask shift is covered by the strict destination bound. -/
+theorem Layout.extract_shift_safe {l : Layout} (h : l.Good) {j : Nat} (hj : j < l.write) :
+    l.dst * j < 128 ∧ l.dst < 32 := by
+  obtain ⟨_, _, hd, hw, he, hc⟩ := h
+  have := Nat.mul_lt_mul_of_pos_left hj hd
+  exact ⟨Nat.lt_of_lt_of_le this (he ▸ hc), hw⟩
 
 def run (l : Layout) : Nat → List Nat → List Nat
   | 0, _ => []

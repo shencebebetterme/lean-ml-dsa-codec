@@ -32,7 +32,7 @@ the shared automation package.
 | Question | Checked result |
 | --- | --- |
 | Does a parse accept exactly the canonical encodings of valid values? | [`Codec.exact`, `injective`, `rejects_iff`](MlDsa/Codec.lean) |
-| Can an OR or shift silently lose a coefficient? | [`insert_exact`, `fill_exact`, `extract_exact`](MlDsa/Word.lean) |
+| Can an OR or shift silently lose a coefficient? | [`insert_exact`, `fill_exact`, `lowMask_eq`, `extract_exact`](MlDsa/Word.lean) |
 | What crosses the boundary between blocks? | [`run_spec`, `pack_refines`, `unpack_refines`](MlDsa/Chunks.lean) for 3, 4, 6, 10, 13, 18 and 20 bits |
 | Do block implementations agree with all four wire formats? | [`Implementation`](MlDsa/Implementation.lean) and [`public_decode`, `expanded_decode`, `w1_decode`](MlDsa/KeyFormats.lean) |
 | Do field subtraction and maximum-norm checks fit in u32? | [`sub_val`, `norm_val`, `maxNorm_lt`](MlDsa/Scalar.lean) |
@@ -88,7 +88,9 @@ and makes no attempt to erase buffers.
 ## Shared Lean tooling
 
 [Word](MlDsa/Word.lean) uses `word_pack` for disjoint insertion and masked
-reads. [Range](MlDsa/Range.lean) and [Dense](MlDsa/Dense.lean) use `map_step`
+reads, including the u32 shift and subtraction that build the mask.
+[Scalar](MlDsa/Scalar.lean) uses `word_exact` to prove the unsigned offset
+prevents underflow before field reduction. [Range](MlDsa/Range.lean) and [Dense](MlDsa/Dense.lean) use `map_step`
 to prove inverse properties on reachable elements. The CI audit uses
 `#crypto_audit` to include private and generated theorem declarations.
 

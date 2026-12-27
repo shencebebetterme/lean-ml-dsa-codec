@@ -3,6 +3,10 @@ import MlDsa
 open MlDsa
 
 -- Independent, hand-sized examples of cross-byte layout and alignment.
+#guard (Word.lowMask 13).toNat == 8191
+#guard (Word.lowMask 20).toNat == 1048575
+#guard Word.run Word.Width.d13.dec 1 (List.replicate 13 255) == List.replicate 8 8191
+#guard Word.run Word.Width.d3.dec 1 [136, 198, 250] == [0, 1, 2, 3, 4, 5, 6, 7]
 #guard (Radix.packed 1 3).encode [0, 1, 2, 3, 4, 5, 6, 7] == [136, 198, 250]
 #guard (Radix.packed 1 3).decode [136, 198, 250] == some [0, 1, 2, 3, 4, 5, 6, 7]
 #guard Word.run Word.Width.d3.enc 1 [0, 1, 2, 3, 4, 5, 6, 7] == [136, 198, 250]

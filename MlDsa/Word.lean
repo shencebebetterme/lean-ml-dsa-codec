@@ -43,14 +43,22 @@ theorem load_exact {d : Nat} {xs : List Nat}
   rw [fill_exact (by decide) h (by omega)]
   simp
 
+/-- The Rust mask is built by shifting one in the field's u32 type. -/
+def lowMask (d : Nat) : BitVec 32 :=
+  (BitVec.ofNat 32 1 <<< d) - BitVec.ofNat 32 1
+
+theorem lowMask_eq {d : Nat} (hd : d < 32) : lowMask d = BitVec.ofNat 32 (2^d - 1) := by
+  unfold lowMask
+  word_pack
+
 /-- The right shift precedes the truncating cast to u32 and the d-bit mask. -/
 def extract (d : Nat) (word : U128) (j : Nat) : Nat :=
   let truncated := (word >>> (d * j)).setWidth 32
-  (truncated &&& BitVec.ofNat 32 (2 ^ d - 1)).toNat
+  (truncated &&& lowMask d).toNat
 
-theorem extract_exact {d : Nat} (hd : d ≤ 32) (word : U128) (j : Nat) :
+theorem extract_exact {d : Nat} (hd : d < 32) (word : U128) (j : Nat) :
     extract d word j = word.toNat / (2 ^ d) ^ j % (2 ^ d) := by
-  unfold extract
+  unfold extract lowMask
   word_pack
 
 theorem digit_at (b n x j : Nat) (h : j < (digits b n x).length) :
@@ -67,7 +75,7 @@ theorem digit_at (b n x j : Nat) (h : j < (digits b n x).length) :
 def drain (d count : Nat) (word : U128) : List Nat :=
   (List.range count).map (extract d word)
 
-theorem drain_exact {d : Nat} (hd : d ≤ 32) (n : Nat) (word : U128) :
+theorem drain_exact {d : Nat} (hd : d < 32) (n : Nat) (word : U128) :
     drain d n word = digits (2 ^ d) n word.toNat := by
   apply List.ext_getElem (by simp [drain])
   intro j h₁ h₂
@@ -78,7 +86,7 @@ def transcode (src dst count : Nat) (xs : List Nat) : List Nat :=
   drain dst count (fill src 0 0 xs)
 
 theorem transcode_exact {src dst count : Nat} {xs : List Nat}
-    (hw : dst ≤ 32) (h : Below (2 ^ src) xs) (fit : src * xs.length ≤ 128) :
+    (hw : dst < 32) (h : Below (2 ^ src) xs) (fit : src * xs.length ≤ 128) :
     transcode src dst count xs = digits (2 ^ dst) count (value (2 ^ src) xs) := by
   rw [transcode, drain_exact hw, load_exact h fit]
 

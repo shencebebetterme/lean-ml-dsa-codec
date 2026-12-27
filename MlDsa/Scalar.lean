@@ -1,4 +1,4 @@
-import Std
+import CryptoAutomation.Bounds
 
 /-!
 Unsigned u32 operations underlying range encoding and the response norm.
@@ -36,12 +36,10 @@ theorem smallReduce_val (v : U32) : (smallReduce v).toNat =
 offset for the subtraction. Both are ordinary unsigned operations. -/
 theorem sub_val {x y : Nat} (hx : x < q) (hy : y < q) :
     sub x y = (let t := x + q - y; if t < q then t else t - q) := by
-  have he : (word x + word q).toNat = x + q := by
-    rw [BitVec.toNat_add, q_val, word_val (by unfold q at hx; omega)]
-    exact Nat.mod_eq_of_lt (by unfold q at *; omega)
-  have hw : (word y).toNat = y := word_val (by unfold q at hy; omega)
-  have le : word y ≤ word x + word q := by rw [BitVec.le_def, he, hw]; omega
-  rw [sub, smallReduce_val, BitVec.toNat_sub_of_le le, he, hw]
+  have step : (word x + word q - word y).toNat = x + q - y := by
+    unfold word
+    word_exact
+  rw [sub, smallReduce_val, step]
 
 def normWord (v : U32) := if v ≤ word q >>> 1 then v else word q - v
 

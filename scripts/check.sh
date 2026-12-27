@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if (( $# > 1 )); then echo "usage: $0 [--lean|--all]" >&2; exit 2; fi
 case "${1:-}" in
     --lean|--all|"") ;;
     *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
@@ -12,6 +13,7 @@ lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlDsa
 lake env leanexport MlDsa -- \
+    MlDsa.Word.lowMask_eq MlDsa.Word.Layout.shift_safe MlDsa.Word.Layout.extract_shift_safe \
     MlDsa.Rust.encode_exact MlDsa.Rust.decode_exact \
     MlDsa.Rust.canonical MlDsa.Rust.roundtrip \
     MlDsa.Rust.expanded_decode MlDsa.Rust.expanded_canonical \

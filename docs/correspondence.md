@@ -31,7 +31,10 @@ at runtime.
 2. Strengthen the machine-word invariant to an arbitrary occupied low prefix.
    The next coefficient fits above that prefix, so bitwise OR agrees with
    addition. The full width never exceeds 128. The reverse proof accounts for
-   evaluating the right shift before the 32-bit cast.
+   evaluating the right shift before the 32-bit cast. The mask is built by
+   shifting a u32 one and subtracting one at that same width. A separate
+   strict bound keeps this shift count below 32. Both extraction and
+   insertion shifts on the u128 accumulator are below 128.
 3. Reconstruct the value of a vector from smaller blocks by induction. The
    least common multiple of the coefficient width and eight fixes both strides.
    In the 13-bit case eight coefficients use 104 bits, the largest block here.
