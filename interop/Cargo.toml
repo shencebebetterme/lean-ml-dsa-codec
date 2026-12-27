@@ -1,0 +1,9 @@
+[package]
+name = "mldsa-oracle"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ml-dsa = { version = "=0.1.3", default-features = false, features = ["alloc"] }
+module-lattice = "=0.2.6"
