@@ -44,8 +44,13 @@ private def checkLine (line : String) : IO (String × String × Bool) := do
   | "sk" => check s.expandedKey (fun (rho, key, tr, a, b, t) =>
       rho ++ key ++ tr ++ (a ++ b ++ t).map Field.reprZ) msg bs answer
   | "w1" => check s.w1 id msg bs answer
-  | "sig" => check s.rustSignature (fun (c, z, rows) =>
+  | "sig" =>
+    check s.rustSignature (fun (c, z, rows) =>
       c ++ z.map Field.reprZ ++ rows.flatMap fun r => r.length :: r) msg bs answer
+    let model := Rust.decode s bs
+    unless model == (s.rustSignature.decode bs).map Rust.toFields do
+      throw (IO.userError s!"{msg} word model disagrees with signed specification")
+    if let some fields := model then compareLists (msg ++ " word") (Rust.encode s fields) bs
   | _ => throw (IO.userError "unknown record type")
   return (level, kind, answer == "reject")
 

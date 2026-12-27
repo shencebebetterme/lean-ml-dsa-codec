@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    --lean|--all|"") ;;
+    *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
+esac
+
+lake build MlDsa
+lake env lean -DwarningAsError=true tests/Smoke.lean
+lake env lean -DwarningAsError=true tests/Audit.lean
+lake env leanchecker MlDsa
+lake env leanexport MlDsa -- \
+    MlDsa.Rust.encode_exact MlDsa.Rust.decode_exact \
+    MlDsa.Rust.canonical MlDsa.Rust.roundtrip \
+    MlDsa.Level.signature_exact MlDsa.Level.lengths_checked \
+    MlDsa.Hint.mark_scan MlDsa.Hint.dense_canonical \
+    MlDsa.Codec.injective MlDsa.Codec.rejects_iff |
+    lake env nanoda_bin tests/nanoda.json
+
+if [[ ${1:-} == --lean ]]; then exit 0; fi
+lake build compare
+cargo fmt --manifest-path interop/Cargo.toml --check
+cargo clippy --locked --manifest-path interop/Cargo.toml -- -D warnings
+cargo build --locked --release --manifest-path interop/Cargo.toml
+oracle=interop/target/release/mldsa-oracle
+if [[ ${1:-} == --all ]]; then
+    python3 scripts/acvp.py | cmp - tests/acvp.txt
+    python3 scripts/acvp.py --all | "$oracle" | .lake/build/bin/compare --all
+else
+    "$oracle" < tests/acvp.txt | .lake/build/bin/compare
+fi
