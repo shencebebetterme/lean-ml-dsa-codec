@@ -71,7 +71,8 @@ run inside the executable signature and key models.
 CI checks the archive digests, regenerates every selected expression
 and runs six [source mutation tests](scripts/lift.py). Three are rejected
 by the translator. Three produce valid Lean terms but fail the original
-proofs at the expected declarations. See the [correspondence map](docs/correspondence.md)
+proofs at the expected declarations. A shared Lean command checks that each
+failure leaves an unsolved goal. See the [correspondence map](docs/correspondence.md)
 for the handwritten structures, assumptions and reproducible commands.
 
 ## Reproduce

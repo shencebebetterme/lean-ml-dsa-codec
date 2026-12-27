@@ -5,7 +5,6 @@ import argparse
 import difflib
 import hashlib
 import os
-import re
 import subprocess
 import tarfile
 import tempfile
@@ -59,23 +58,28 @@ def check_refinement(generated, failure=None):
     """Compile a fresh definition and the unchanged theorems in one isolated file."""
     proofs = (OUTPUT.parent / "Refinement.lean").read_text()
     proofs = proofs.removeprefix("import MlDsa.Source.Generated\n")
-    contents = generated + "\n" + proofs
+    if failure:
+        # Stop at the guarded theorem. The guard rolls the declaration back,
+        # so later proofs must not assume the rejected declaration exists.
+        header = f"theorem {failure} "
+        if proofs.count(header) != 1:
+            raise ValueError(f"ambiguous proof target: {failure}")
+        name = proofs.index(header)
+        start = proofs.rindex("/--", 0, name) if proofs[:name].rstrip().endswith("-/") else name
+        end = proofs.index("\n\n", name)
+        proofs = proofs[:start] + "#crypto_reject unsolved in\n" + proofs[start:end] + "\n"
+    contents = "import CryptoAutomation.Negative\n" + generated + "\n" + proofs
     result = subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"], cwd=ROOT,
         input=contents, text=True, capture_output=True, timeout=90
     )
     report = result.stdout + result.stderr
-    if failure is None:
-        if result.returncode:
-            raise RuntimeError("original model did not compile:\n" + report)
-        return
-    start = contents.index("theorem " + failure + " ")
-    first = contents.count("\n", 0, start) + 1
-    last = contents.count("\n", 0, contents.index("\n\n", start)) + 1
-    errors = [int(i) for i in re.findall(r":(\d+):\d+: error", report)]
-    if result.returncode != 1 or not errors or not all(first <= i <= last for i in errors):
-        raise RuntimeError(f"expected failure inside {failure}, got {result.returncode}:\n{report}")
-    print(f"Changed source rejected by {failure}.")
+    if result.returncode:
+        raise RuntimeError(f"unexpected error checking {failure or 'baseline'}:\n{report}")
+    if failure:
+        if report.count("Checked expected failure (unsolved goals).") != 1:
+            raise RuntimeError(f"missing Lean diagnostic for {failure}:\n{report}")
+        print(f"Changed source rejected by {failure}.")
 
 
 def controls(directory, files, expected, proof_tests):

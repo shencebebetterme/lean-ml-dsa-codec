@@ -61,7 +61,7 @@ does not establish any property of the ML-KEM 12-bit codec.
 From the repository root, with the pinned Lean and Rust tools installed, run
 
 ```sh
-lake build MlDsa
+lake build MlDsa +CryptoAutomation.Negative
 python3 scripts/lift.py --check --proof-tests
 ```
 
@@ -72,7 +72,12 @@ pin. The script expects the standard Cargo registry archive cache.
 
 The mutation checks modify only disposable copies of the two source files.
 They first compile an unchanged baseline, then check the translator or the
-specified Lean theorem. A compiler error elsewhere fails the test.
+specified Lean theorem. For each supported edit, the script compiles the
+new definitions and original proof prefix through that theorem. The shared
+[`#crypto_reject` command](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
+requires Lean's unsolved-goal diagnostic. It then discards the attempted
+declaration. A timeout, compiler error or unexpectedly successful proof fails
+the regression test. The unchanged baseline always includes all the proofs.
 
 | Change in the temporary source | Expected result |
 |---|---|

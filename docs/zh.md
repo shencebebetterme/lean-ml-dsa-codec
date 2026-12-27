@@ -26,7 +26,8 @@ scripts/check.sh --all
 
 在构建后执行 `python3 scripts/lift.py --check --proof-tests`，可以看到
 六种源码改动的检查结果。三种超出翻译器支持范围，另三种会生成合法的
-Lean 代码，但原来的定理会在预期位置失败。例如，把 12 位专用分支改成
+Lean 代码。共用库的 [`#crypto_reject`](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
+要求原定理在预期位置留下未证目标，并排除超时和其他编译错误。例如，把 12 位专用分支改成
 13 位后，解包等价性证明就无法通过。
 
 ## 三个设计问题
