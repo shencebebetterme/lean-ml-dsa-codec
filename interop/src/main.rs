@@ -2,6 +2,8 @@
 //! Only public ACVP examples and synthetic boundary cases pass through this program.
 #![forbid(unsafe_code)]
 
+mod sweep;
+
 use ml_dsa::{
     EncodedSignature, Keypair, MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Seed, Signature, SigningKey,
     VerifyingKey,
@@ -183,6 +185,11 @@ fn record<P: MlDsaParams>(tokens: &[&str], first: &mut bool) {
 }
 
 fn main() {
+    match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => {}
+        [mode] if mode == "--sweep" => return sweep::run(),
+        _ => panic!("usage: mldsa-oracle [--sweep]"),
+    }
     let mut first = [true; 3];
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();

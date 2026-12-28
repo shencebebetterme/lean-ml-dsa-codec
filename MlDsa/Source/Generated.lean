@@ -34,4 +34,16 @@ def unpackStep (d j : Nat) (x : U128) (mask : U32) : U32 :=
 
 def rejectNorm (z : List Nat) (bound : Nat) : Bool := decide ((Field.maxNorm z) ≥ bound)
 
+namespace HintCode
+
+def cutOK (a b : Nat) : Bool := decide (a ≤ b)
+def tooLong (maxCut len : Nat) : Bool := decide (maxCut > len)
+def nonzero (tailMax : Nat) : Bool := decide (tailMax > 0)
+def rowOK (a b : Nat) : Bool := decide (a < b)
+
+def window (idx : Bytes) (start stop : Nat) := (idx.drop start).take (stop-start)
+def write (row : Vector Bool 256) (j : Nat) := row.setIfInBounds j true
+
+end HintCode
+
 end MlDsa.Source

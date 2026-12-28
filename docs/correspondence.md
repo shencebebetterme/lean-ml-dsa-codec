@@ -39,6 +39,18 @@ oracle lockfile. It passes the selected unmodified files to a separate,
 | [module-lattice 0.2.6](https://github.com/RustCrypto/KEMs/blob/65955a2b65e1e212887a5c5b99ced39819bdccb2/module-lattice/src/encoding.rs#L91-L144) | `fd2d44726fa99101900dbaee1ee3821fecffe3eac435ac75ffa18be3a538e8aa` | `start`, `packStep`, `writeBlock`, `mask`, `readBlock`, `unpackStep` |
 | [ml-dsa 0.1.3](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/lib.rs#L115-L128) | `38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f` | `rejectNorm` |
 
+The same `ml-dsa` digest also covers
+[`Hint::bit_unpack`](https://github.com/RustCrypto/signatures/blob/358f4a76d033b9e440d1e2caf3f916af009b4ea1/ml-dsa/src/hint.rs#L128-L161).
+[The hint translator](../lift/src/hint.rs) checks the split, maximum,
+short-circuit disjunction, window size, slice and loop shape, and the target
+of the flag assignment. It emits the four comparison operators and the
+Boolean written. Its fixed mapping uses list drop/take for the checked
+slice shape and `Vector.setIfInBounds` for the write. These operations are
+total in Lean. [The access lemmas](../MlDsa/HintAudit.lean) justify the
+indices separately for all three sizes, even before row order is checked.
+The handwritten outer loop constructs the error tags. Their order follows
+the source, while the Rust API exposes only an optional result.
+
 The tool parses with `syn`. [Wrapper checks](../lift/src/main.rs) require
 the expected iterator, variable bindings, prefix copies, assignment targets
 and rejection branch. [Expression translation](../lift/src/expr.rs) maps
@@ -70,12 +82,12 @@ Running `python3 scripts/lift.py` without flags refreshes
 [MIT notices](../third_party/). Changes must be reviewed before updating a
 pin. The script expects the standard Cargo registry archive cache.
 
-The mutation checks modify only disposable copies of the two source files.
+The mutation checks modify only disposable copies of the three source files.
 They first compile an unchanged baseline, then check the translator or the
 specified Lean theorem. For each supported edit, the script compiles the
 new definitions and original proof prefix through that theorem. The shared
 [`#crypto_reject` command](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
-requires Lean's unsolved-goal diagnostic. It then discards the attempted
+requires the selected unsolved-goal or failed-reflexivity diagnostic. It then discards the attempted
 declaration. A timeout, compiler error or unexpectedly successful proof fails
 the regression test. The unchanged baseline always includes all the proofs.
 
@@ -87,6 +99,14 @@ the regression test. The unchanged baseline always includes all the proofs.
 | Reverse the direction of the extraction shift | `unpackStep_eq` must fail |
 | Move the 12-bit special case to 13 bits | `unpackStep_eq` must fail |
 | Only reject when the norm equals the bound | `norm_iff` must fail |
+| Increase the window size from 2 to 3 | Reject the window |
+| Start a row slice at zero instead of its cut | Reject the slice |
+| Exchange row and column in the flag assignment | Reject the assignment target |
+| Require strictly increasing cuts | `cutOK_eq` must fail |
+| Permit equal adjacent indices in a row | `rowOK_eq` must fail |
+| Reject a cut equal to capacity | `tooLong_eq` must fail |
+| Reject a zero padding maximum | `nonzero_eq` must fail |
+| Clear the flag instead of setting it | `write_eq` must fail |
 
 ## Proof strategy
 
@@ -137,11 +157,29 @@ set. To reproduce it, run `python3 scripts/acvp.py | cmp - tests/acvp.txt`.
 * The test scope ends at serialization. A parsable signature need not verify a
   message. The harness does not claim ACVP certification.
 
+The separate [one-byte sweep](sweep.md) fixes a synthetic two-row hint
+pattern. Its [512 surviving edits](../MlDsa/Neighborhood.lean) are proved
+exhaustive for any valid prefix and checked against the Rust API for
+one public prefix per level.
+
+## Shared automation
+
+[Word](../MlDsa/Word.lean) uses `word_pack` for disjoint insertion and masked
+reads. [Scalar](../MlDsa/Scalar.lean) uses `word_exact` for subtraction
+before field reduction. [Range](../MlDsa/Range.lean) and
+[Dense](../MlDsa/Dense.lean) use `map_step` for inverse properties on
+reachable elements. The [vendored source](../vendor/lean-crypto-automation/UPSTREAM)
+is a local Lake dependency. CI checks its SHA-256 manifest before building.
+Regenerate it with the shared library's `scripts/vendor.py` and review the
+diff when upgrading.
+
 ## Replaying the proof independently
 
 `scripts/check.sh --lean` builds the project, runs boundary examples, checks
 transitive axiom dependencies, and asks `leanchecker` to replay each module.
-It also exports a selected theorem closure as JSON Lines and streams it to
-Nanoda. The accepted axioms are propositional extensionality, classical choice
+It also exports 38 named theorems and their dependencies as JSON Lines.
+[The replay driver](../vendor/lean-crypto-automation/scripts/replay.py)
+checks that each requested name identifies a theorem record in the export,
+then sends that file to Nanoda. The accepted axioms are propositional extensionality, classical choice
 and quotient soundness. The byte streams and test outputs are never used as
 axioms in these proofs.

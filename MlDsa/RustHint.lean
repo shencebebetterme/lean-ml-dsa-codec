@@ -1,4 +1,5 @@
 import MlDsa.Dense
+import MlDsa.Source.Refinement
 
 /-!
 RustCrypto checks cuts and trailing padding up front, then compares adjacent
@@ -14,7 +15,7 @@ def ordered (r : Nat → Nat → Bool) : Nat → List Nat → Bool
 
 def strict : List Nat → Bool
   | [] => true
-  | x :: xs => ordered (fun a b => decide (a < b)) x xs
+  | x :: xs => ordered Source.HintCode.rowOK x xs
 
 theorem adjacent (x : Nat) (xs : List Nat) :
     ordered (fun a b => decide (a < b)) x xs = true ↔ (x :: xs).Pairwise (· < ·) := by
@@ -34,7 +35,11 @@ theorem adjacent (x : Nat) (xs : List Nat) :
 theorem strict_iff (xs : List Nat) : strict xs = true ↔ xs.Pairwise (· < ·) := by
   cases xs with
   | nil => simp [strict]
-  | cons x xs => exact adjacent x xs
+  | cons x xs =>
+    have h : Source.HintCode.rowOK = fun a b => decide (a < b) :=
+      funext fun a => funext (Source.rowOK_eq a)
+    rw [strict, h]
+    exact adjacent x xs
 
 theorem max_ge (xs : List Nat) (a : Nat) : a ≤ xs.foldl Nat.max a := by
   induction xs generalizing a with
@@ -97,7 +102,7 @@ theorem slices_eq (idx ends : Bytes) (i : Nat) (hi : i ≤ idx.length) :
 
 abbrev Row := Vector Bool 256
 
-def setIndex (row : Row) (i : Nat) := row.setIfInBounds i true
+def setIndex (row : Row) (i : Nat) := Source.HintCode.write row i
 
 theorem written (idx : Bytes) (initial : Row) (i : Fin 256) :
     (idx.foldl setIndex initial)[i.val] =
@@ -105,7 +110,7 @@ theorem written (idx : Bytes) (initial : Row) (i : Fin 256) :
   induction idx generalizing initial with
   | nil => simp
   | cons j js ih =>
-    rw [List.foldl_cons, ih, setIndex, Vector.getElem_setIfInBounds i.isLt]
+    rw [List.foldl_cons, ih, setIndex, Source.write_eq, Vector.getElem_setIfInBounds i.isLt]
     by_cases h : i.val = j
     · simp [h]
     · simp [h, Ne.symm h]
@@ -127,20 +132,92 @@ theorem scan_rows {k cap : Nat} {rs : Rows} (h : Valid k cap rs) :
   rw [flags_eq]
   exact scan_mark (fun i hi => h.2.2.1 i (List.mem_flatten.mpr ⟨r, hr, hi⟩)) (h.2.2.2 _ hr)
 
-/-- Both sides use an exact, fixed-size split for the two byte fields. -/
-def unpack (k cap : Nat) (bs : Bytes) : Option Rows :=
-  (((Codec.raw cap).pair (Codec.raw k)).decode bs).bind fun (idx, ends) =>
-    if Ready 0 idx ends then slices idx 0 ends else none
+/-- Diagnostics belong to this model. RustCrypto exposes only success or failure. -/
+inductive Failure where
+  | invalidBytes
+  | descendingCuts
+  | pastCapacity
+  | nonzeroPadding
+  | rowOrder (row : Nat)
+  deriving Repr, DecidableEq
+
+def cutWindows : Bytes → Bool
+  | [] => true
+  | x :: xs => ordered Source.HintCode.cutOK x xs
+
+theorem cutWindows_eq (ends : Bytes) :
+    cutWindows ends = ordered (fun a b => decide (a ≤ b)) 0 ends := by
+  cases ends with
+  | nil => rfl
+  | cons x xs =>
+    have h : Source.HintCode.cutOK = fun a b => decide (a ≤ b) :=
+      funext fun a => funext (Source.cutOK_eq a)
+    simp [cutWindows, ordered, h]
+
+/-- The max-based slice is reached only after checking the capacity. -/
+def preflight (idx ends : Bytes) : Option Failure :=
+  let stop := ends.foldl Nat.max 0
+  if !cutWindows ends then some .descendingCuts
+  else if Source.HintCode.tooLong stop idx.length then some .pastCapacity
+  else if Source.HintCode.nonzero ((idx.drop stop).foldl Nat.max 0) then some .nonzeroPadding
+  else none
+
+theorem preflight_ok (idx ends : Bytes) : preflight idx ends = none ↔ Ready 0 idx ends := by
+  simp only [preflight, Ready, cutWindows_eq, Source.tooLong_eq, Source.nonzero_eq,
+    decide_eq_true_eq]
+  split <;> simp_all <;> split <;> simp_all <;> omega
+
+def checkRows (idx : Bytes) (row start : Nat) : Bytes → Except Failure Rows
+  | [] => .ok []
+  | stop :: rest =>
+    let r := Source.HintCode.window idx start stop
+    if strict r then
+      match checkRows idx (row+1) stop rest with
+      | .ok rows => .ok (r :: rows)
+      | .error e => .error e
+    else .error (.rowOrder row)
+
+theorem checkRows_eq (idx ends : Bytes) (row start : Nat) :
+    (checkRows idx row start ends).toOption = slices idx start ends := by
+  induction ends generalizing row start with
+  | nil => rfl
+  | cons stop rest ih =>
+    rw [checkRows, slices, ← ih (row+1) stop]
+    by_cases h : strict (Source.HintCode.window idx start stop) = true
+    · rw [ite_eq_left h]
+      unfold Source.HintCode.window at h
+      rw [ite_eq_left h]
+      cases checkRows idx (row+1) stop rest <;> rfl
+    · rw [ite_eq_right h]
+      unfold Source.HintCode.window at h
+      rw [ite_eq_right h]
+      rfl
+
+def diagnose (k cap : Nat) (bs : Bytes) : Except Failure Rows :=
+  match ((Codec.raw cap).pair (Codec.raw k)).decode bs with
+  | none => .error .invalidBytes
+  | some (idx, ends) =>
+    match preflight idx ends with
+    | some error => .error error
+    | none => checkRows idx 0 0 ends
+
+def unpack (k cap : Nat) (bs : Bytes) : Option Rows := (diagnose k cap bs).toOption
 
 theorem unpack_eq (k cap : Nat) (hc : cap < 256) (bs : Bytes) :
     unpack k cap bs = (codec k cap hc).decode bs := by
   change _ = (((Codec.raw cap).pair (Codec.raw k)).decode bs).bind
     fun p => parse 0 p.1 p.2
-  unfold unpack
+  unfold unpack diagnose
   cases ((Codec.raw cap).pair (Codec.raw k)).decode bs with
   | none => rfl
   | some pair =>
-    simpa only [Option.bind_some, List.drop_zero] using slices_eq pair.1 pair.2 0 (Nat.zero_le _)
+    obtain ⟨idx, ends⟩ := pair
+    have e := slices_eq idx ends 0 (Nat.zero_le _)
+    simp only [List.drop_zero, ← preflight_ok] at e
+    simp only [Option.bind_some, ← e]
+    cases preflight idx ends with
+    | none => simp only [↓reduceIte, checkRows_eq]
+    | some err => simp [Except.toOption]
 
 theorem writes_fit {k cap : Nat} (hc : cap < 256) {bs : Bytes} {rs : Rows}
     (h : unpack k cap bs = some rs) :

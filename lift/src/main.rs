@@ -1,7 +1,8 @@
-//! Parse two pinned RustCrypto sources. Translate the expressions that act
-//! on one block and the signature rejection guard. Validate the surrounding
+//! Parse three files from two pinned RustCrypto releases. Translate the expressions that act
+//! on one block, the hint windows and the signature rejection guard. Validate the surrounding
 //! loop shapes separately. See docs/correspondence.md for the trust boundary.
 mod expr;
+mod hint;
 
 use expr::{Result, exact, term};
 use quote::quote;
@@ -204,9 +205,10 @@ fn norm_guard(block: &Block) -> Result<String> {
     ))
 }
 
-fn generate(encoding: &File, signatures: &File) -> Result<String> {
+fn generate(encoding: &File, signatures: &File, hints: &File) -> Result<String> {
     let enc = encode(function(encoding, "byte_encode")?)?;
     let dec = decode(function(encoding, "byte_decode")?)?;
+    let hint = hint::generate(hints)?;
     let guard = norm_guard(signature_decode(signatures)?)?;
     Ok(format!(
         r#"import MlDsa.Source.Memory
@@ -223,6 +225,7 @@ open Word Field
 {enc}
 {dec}
 {guard}
+{hint}
 end MlDsa.Source
 "#
     ))
@@ -230,14 +233,14 @@ end MlDsa.Source
 
 fn run() -> Result<String> {
     let args: Vec<_> = env::args().skip(1).collect();
-    let [encoding, signatures] = args.as_slice() else {
-        return Err("usage: mldsa-codec-lift encoding.rs lib.rs".into());
+    let [encoding, signatures, hints] = args.as_slice() else {
+        return Err("usage: mldsa-codec-lift encoding.rs lib.rs hint.rs".into());
     };
     let parse = |path: &str| -> Result<File> {
         let contents = fs::read_to_string(path).map_err(|e| e.to_string())?;
         syn::parse_file(&contents).map_err(|e| e.to_string())
     };
-    generate(&parse(encoding)?, &parse(signatures)?)
+    generate(&parse(encoding)?, &parse(signatures)?, &parse(hints)?)
 }
 
 fn main() -> ExitCode {

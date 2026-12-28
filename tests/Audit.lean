@@ -13,3 +13,7 @@ import MlDsa
 #print axioms MlDsa.Rust.expanded_canonical
 #print axioms MlDsa.Rust.public_decode
 #print axioms MlDsa.Rust.w1_decode
+#print axioms MlDsa.RustHint.access_bounds
+#print axioms MlDsa.RustHint.first_bad_iff
+#print axioms MlDsa.Neighborhood.signature_edits
+#print axioms MlDsa.Neighborhood.count

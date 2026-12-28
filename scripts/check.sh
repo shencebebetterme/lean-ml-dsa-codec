@@ -10,9 +10,10 @@ esac
 (cd vendor/lean-crypto-automation && sha256sum --quiet -c SHA256SUMS)
 lake build MlDsa +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
+lake env lean -DwarningAsError=true tests/HintDemo.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlDsa
-lake env leanexport MlDsa -- \
+python3 vendor/lean-crypto-automation/scripts/replay.py MlDsa tests/nanoda.json \
     MlDsa.Source.Memory.zero_copy MlDsa.Source.Memory.take_peel MlDsa.Source.packLoop_eq \
     MlDsa.Source.encodeBlock_exact MlDsa.Source.decodeBlock_exact MlDsa.Source.norm_iff \
     MlDsa.Word.Layout.block_eq MlDsa.Word.lowMask_eq MlDsa.Word.Layout.shift_safe MlDsa.Word.Layout.extract_shift_safe \
@@ -23,9 +24,11 @@ lake env leanexport MlDsa -- \
     MlDsa.Implementation.roundtrip MlDsa.Implementation.represent_injective \
     MlDsa.Implementation.rejects_iff MlDsa.Level.signature_exact MlDsa.Level.lengths_checked \
     MlDsa.RustHint.decode_eq MlDsa.RustHint.encode_eq MlDsa.RustHint.writes_fit \
+    MlDsa.RustHint.access_bounds MlDsa.RustHint.first_bad_iff MlDsa.RustHint.rejects_iff \
+    MlDsa.Rust.hint_suffix MlDsa.Neighborhood.exact_edits MlDsa.Neighborhood.count \
+    MlDsa.Neighborhood.signature_edits \
     MlDsa.Hint.mark_scan MlDsa.Hint.dense_canonical \
-    MlDsa.Codec.injective MlDsa.Codec.rejects_iff |
-    lake env nanoda_bin tests/nanoda.json
+    MlDsa.Codec.injective MlDsa.Codec.rejects_iff
 
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path lift/Cargo.toml --check
@@ -36,7 +39,7 @@ if [[ ${1:-} == --all ]]; then
 else
     python3 scripts/lift.py --check
 fi
-lake build compare
+lake build compare sweep
 cargo fmt --manifest-path interop/Cargo.toml --check
 cargo clippy --locked --manifest-path interop/Cargo.toml -- -D warnings
 cargo build --locked --release --manifest-path interop/Cargo.toml
@@ -49,3 +52,4 @@ else
     "$oracle" < tests/acvp.txt | .lake/build/bin/compare
 fi
 python3 tests/negative.py
+python3 scripts/sweep.py

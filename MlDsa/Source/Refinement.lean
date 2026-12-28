@@ -62,4 +62,15 @@ theorem norm_iff (z : List Nat) (bound : Nat) :
     rejectNorm z bound = false ↔ Field.maxNorm z < bound := by
   simp [rejectNorm, ge_iff_le]
 
+theorem cutOK_eq (a b : Nat) : HintCode.cutOK a b = decide (a ≤ b) := by rfl
+
+theorem rowOK_eq (a b : Nat) : HintCode.rowOK a b = decide (a < b) := by rfl
+
+theorem tooLong_eq (c n : Nat) : HintCode.tooLong c n = decide (c > n) := by rfl
+
+theorem nonzero_eq (m : Nat) : HintCode.nonzero m = decide (m > 0) := by rfl
+
+theorem write_eq (row : Vector Bool 256) (j : Nat) :
+    HintCode.write row j = row.setIfInBounds j true := by rfl
+
 end MlDsa.Source

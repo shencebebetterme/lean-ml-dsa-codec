@@ -41,7 +41,7 @@ def read(name, version, source, digest):
 
 
 def run(directory, files, reject=None):
-    paths = [directory / "encoding.rs", directory / "lib.rs"]
+    paths = [directory / "encoding.rs", directory / "lib.rs", directory / "hint.rs"]
     for path, contents in zip(paths, files, strict=True):
         path.write_bytes(contents)
     result = subprocess.run([BIN, *paths], capture_output=True, text=True, timeout=30)
@@ -58,6 +58,7 @@ def check_refinement(generated, failure=None):
     """Compile a fresh definition and the unchanged theorems in one isolated file."""
     proofs = (OUTPUT.parent / "Refinement.lean").read_text()
     proofs = proofs.removeprefix("import MlDsa.Source.Generated\n")
+    reflexivity = failure in {"cutOK_eq", "rowOK_eq", "tooLong_eq", "nonzero_eq", "write_eq"}
     if failure:
         # Stop at the guarded theorem. The guard rolls the declaration back,
         # so later proofs must not assume the rejected declaration exists.
@@ -67,7 +68,8 @@ def check_refinement(generated, failure=None):
         name = proofs.index(header)
         start = proofs.rindex("/--", 0, name) if proofs[:name].rstrip().endswith("-/") else name
         end = proofs.index("\n\n", name)
-        proofs = proofs[:start] + "#crypto_reject unsolved in\n" + proofs[start:end] + "\n"
+        mode = "reflexivity" if reflexivity else "unsolved"
+        proofs = proofs[:start] + f"#crypto_reject {mode} in\n" + proofs[start:end] + "\n"
     contents = "import CryptoAutomation.Negative\n" + generated + "\n" + proofs
     result = subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"], cwd=ROOT,
@@ -77,7 +79,8 @@ def check_refinement(generated, failure=None):
     if result.returncode:
         raise RuntimeError(f"unexpected error checking {failure or 'baseline'}:\n{report}")
     if failure:
-        if report.count("Checked expected failure (unsolved goals).") != 1:
+        diagnostic = "failed reflexivity" if reflexivity else "unsolved goals"
+        if report.count(f"Checked expected failure ({diagnostic}).") != 1:
             raise RuntimeError(f"missing Lean diagnostic for {failure}:\n{report}")
         print(f"Changed source rejected by {failure}.")
 
@@ -93,6 +96,14 @@ def controls(directory, files, expected, proof_tests):
         (0, b"truncate(x >>", b"truncate(x <<", None, "unpackStep_eq"),
         (0, b"D::USIZE == 12", b"D::USIZE == 13", None, "unpackStep_eq"),
         (1, b"z.infinity_norm() >=", b"z.infinity_norm() ==", None, "norm_iff"),
+        (2, b"cuts.windows(2)", b"cuts.windows(3)", "windows", None),
+        (2, b"indices[start..end]", b"indices[..end]", "start", None),
+        (2, b"h.0[i][j] = true", b"h.0[j][i] = true", "expected", None),
+        (2, b"w[0] <= w[1]", b"w[0] < w[1]", None, "cutOK_eq"),
+        (2, b"w[0] < w[1]", b"w[0] <= w[1]", None, "rowOK_eq"),
+        (2, b"max_cut > indices.len()", b"max_cut >= indices.len()", None, "tooLong_eq"),
+        (2, b".unwrap_or(0) > 0", b".unwrap_or(0) >= 0", None, "nonzero_eq"),
+        (2, b"h.0[i][j] = true", b"h.0[i][j] = false", None, "write_eq"),
     ]:
         changed = list(files)
         if changed[index].count(before) != 1:
@@ -103,7 +114,7 @@ def controls(directory, files, expected, proof_tests):
             raise ValueError(f"ignored a changed source expression {before!r}")
         if proof_tests and theorem:
             check_refinement(actual, failure=theorem)
-    print("Checked six changes to the input Rust syntax.")
+    print("Checked fourteen changes to the input Rust syntax.")
 
 
 def main():
@@ -123,6 +134,8 @@ def main():
         original, license_text = read(*package)
         notices[ROOT / "third_party" / f"{package[0]}-MIT.txt"] = license_text
         files.append(original)
+    name, version, _, digest = ARCHIVES[1]
+    files.append(read(name, version, "src/hint.rs", digest)[0])
     with tempfile.TemporaryDirectory() as td:
         generated = run(Path(td), files)
         if args.check:
