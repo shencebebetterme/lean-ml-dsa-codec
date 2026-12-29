@@ -89,6 +89,71 @@ hex decoding are trusted. The test ID is a label. A successful parse does
 not authenticate the signature or establish ACVP provenance. Use public
 fixtures only, as the certificate includes the bytes.
 
+## Reassemble public records from CSV and SQLite
+
+All **10,356 bytes** arrive in 22 fragments. Does each row still contain
+the right bytes in the right order? The [recorder](scripts/capture_transfer.py)
+splits the three public files above, writes CSV, imports it into SQLite and
+captures the returned groups. CSV offsets enter a `TEXT` column. On the
+first row, ordering by text returns `0, 1024, 1536, 2048, 512`.
+
+| [Capture](examples/transfer) | SQLite ordering within each row | Result |
+| --- | --- | --- |
+| [ordered](examples/transfer/ordered.json) | Numeric offsets, 512-byte chunks | 22 fragments, all three files recovered |
+| [alternate](examples/transfer/alternate.json) | Numeric offsets, 997-byte chunks, reverse file order | 12 fragments, the same bytes in the requested row order |
+| [lexical](examples/transfer/lexical.json) | Text offsets, 512-byte chunks | 22 fragments, row 0 part 1 starts at 1024 instead of 512 |
+
+Reproduce all three observations offline. The capture used CPython 3.13.2
+with SQLite 3.47.1. The [CLI](scripts/transfer.py) uses only the standard
+library, Lake and the pinned Lean toolchain.
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/capture_transfer.py "$out/fresh"
+for name in ordered alternate lexical; do
+  cmp "examples/transfer/$name.json" "$out/fresh/$name.json"
+done
+python3 -S scripts/transfer.py "$out/fresh/ordered.json" --write "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --verify "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --restore "$out/received.txt"
+cat examples/signature44.txt examples/signature65.txt examples/signature87.txt | cmp - "$out/received.txt"
+for mode in --write --verify; do
+  status=0
+  python3 -S scripts/transfer.py examples/transfer/lexical.json "$mode" "$out/Refused.lean" || status=$?
+  test "$status" -eq 1
+done
+```
+
+[Lean proves the check equivalent to lossless transfer](MlDsa/Transfer.lean).
+`Transfer.sound` recovers every original label and byte in order and requires
+unique labels, nonempty fragments and contiguous offsets. `Transfer.slice`
+locates any fragment in its original row. `Transfer.byte_at` proves that
+each original byte belongs to exactly one fragment position and gives the
+corresponding local read. The checker compares little-endian
+words **and widths**, so dropping a trailing zero is observable. In the text
+sort case the kernel proves both the first offset error and unequal payloads.
+An [independent test](tests/TransferEdit.lean.in) changes only the first
+group's test ID. All counts and payloads agree, yet the label proof fails.
+
+* **The input** is a UTF-8 JSON object with exactly three fields. It has `format` set to
+  `public-transfer-v1`, `source` containing rows and `stream` containing
+  one array of fragments per row in observed order. A row has `level`
+  (44, 65 or 87), positive `testId` and `hex` with complete byte pairs.
+  A fragment adds a zero-based byte `offset`. Integers use at most nine
+  decimal digits. The limits are 128 KiB of JSON, 16 rows and 16 KiB of
+  decoded bytes per side, and 128 fragments in total.
+* **Exit code 0** means accepted, 1 means a proven transfer fault and
+  2 covers malformed input, I/O, tool failure or certificate mismatch.
+  `--write` and `--verify` report the same JSON and status for a given
+  capture, including a refusal. `--restore` writes signature lines using
+  uppercase hex from accepted fragments only. Output paths must be new.
+* **The certificate** binds the entire JSON file by SHA-256 and
+  includes the typed data. Verification compares bytes before running only
+  regenerated code with `lean --trust=0`. Trust the capture, JSON and hex
+  conversion, proof emitter and text writer. This path treats payloads as
+  opaque public bytes. It does not validate signature syntax, provenance,
+  authenticity or the SQLite implementation.
 
 ## Reproduce the evidence
 
@@ -96,6 +161,7 @@ On Linux x86-64 use Bash, elan, rustup and Python 3.10+. The toolchain files
 pin Lean and Rust. The full run fetches pinned NIST ACVP data on first use.
 
 ```sh
+scripts/check.sh --transfer  # offline SQLite recapture, Lean proofs and CLI checks
 scripts/check.sh --lean    # proofs, examples, axiom audit, leanchecker and Nanoda
 scripts/check.sh           # add source regeneration, 60 records and the hint sweep
 scripts/check.sh --all     # all 633 records, 14 source edits and the same sweep

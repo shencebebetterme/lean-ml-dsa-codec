@@ -1,0 +1,41 @@
+
+-- Appended only to a fresh, locally issued ordered.json proof.
+namespace TransferEdit
+open MlDsa.Transfer TransferReplay
+
+-- Byte 512 must come from the second fragment, at local index zero.
+theorem boundary :
+    ∃ (ps : List Part) (p : Part), sample.stream[0]? = some ps ∧ ps[1]? = some p ∧
+      p.data.bytes[0]? = (sample.source[0]'(by decide +kernel)).data.bytes[512]? := by
+  let src := sample.source[0]'(by decide +kernel)
+  let group := sample.stream[0]'(by decide +kernel)
+  let second := group[1]'(by decide +kernel)
+  have hs : sample.source[0]? = some src := rfl
+  obtain ⟨ps, k, p, obs, idx, _, _, read, unique⟩ := byte_at result hs 512 (by decide +kernel)
+  have found : ps = group := Option.some.inj obs.symm
+  subst ps
+  have cov : second.covers 512 := by
+    unfold Part.covers
+    decide +kernel
+  have hk := unique 1 second rfl cov
+  subst k
+  have hp : second = p := Option.some.inj idx
+  subst p
+  exact ⟨group, second, rfl, rfl, read⟩
+
+def changed : Batch := { sample with
+  stream := sample.stream.modify 0 fun ps =>
+    ps.map fun (p : Part) => { p with label := { p.label with testId := p.label.testId + 1 } } }
+
+theorem sameCounts : counts changed = counts sample := by decide +kernel
+theorem sameData : changed.stream.map payload = sample.stream.map payload := by rfl
+theorem failure : inspect changed = some (.wrongLabel 0 0) := by decide +kernel
+theorem noWitness : ¬inspect changed = none := by decide +kernel
+
+-- Obtain the contradiction directly from the recovered labels.
+theorem noResult : ¬Lossless changed := by
+  intro h
+  have labels := congrArg (fun rows : List (Label × List Octet) => rows.map Prod.fst) h.1
+  exact absurd labels (by decide +kernel)
+
+end TransferEdit

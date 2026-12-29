@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if (( $# > 1 )); then echo "usage: $0 [--lean|--all]" >&2; exit 2; fi
+if (( $# > 1 )); then echo "usage: $0 [--lean|--all|--transfer]" >&2; exit 2; fi
 case "${1:-}" in
-    --lean|--all|"") ;;
-    *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
+    --lean|--all|--transfer|"") ;;
+    *) echo "usage: $0 [--lean|--all|--transfer]" >&2; exit 2 ;;
 esac
 
 (cd vendor/lean-crypto-tactics && sha256sum --quiet -c SHA256SUMS)
+# This path uses only the checked-in public records and Python's standard library.
+lake build MlDsa.Transfer
+lake env leanchecker MlDsa.Transfer
+python3 -S vendor/lean-crypto-tactics/scripts/replay.py MlDsa.Transfer tests/nanoda.json \
+    MlDsa.Transfer.inspect_iff MlDsa.Transfer.sound MlDsa.Transfer.refused \
+    MlDsa.Transfer.slice MlDsa.Transfer.byte_at MlDsa.Transfer.bytes_differ
+python3 -S tests/test_transfer.py
+if [[ ${1:-} == --transfer ]]; then exit 0; fi
+
 lake build MlDsa +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/HintDemo.lean

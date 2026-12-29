@@ -25,6 +25,42 @@ Lean 求值器先给出判定，内核随后对完整字节独立复核。退出
 
 验证时重建包含整份记录 SHA-256 的证书并逐字节比对，只运行重建的 Lean 源码。信任封装工具和十六进制解析。用例号仅作标签。格式通过无法证明签名真实性或数据出处。证书包含原始字节，请只使用公开样例。
 
+## 从 CSV 和 SQLite 拼回公开记录
+
+22 个分片加起来恰好是 **10,356 字节**，拼回的每行内容还正确吗？[采集脚本](../scripts/capture_transfer.py)将上面的三份公开样例拆成分片，写入 CSV 后导入 SQLite，再记录查询返回的分组。偏移保存在 `TEXT` 列中，按文本排序时第 0 行的偏移顺序是 `0, 1024, 1536, 2048, 512`。
+
+| [记录](../examples/transfer) | 行内排序 | 实测结果 |
+| --- | --- | --- |
+| [ordered](../examples/transfer/ordered.json) | 数值排序，每片至多 512 字节 | 22 片，三份文件都逐字节还原 |
+| [alternate](../examples/transfer/alternate.json) | 数值排序，每片至多 997 字节，文件顺序倒转 | 12 片，按新的文件顺序还原 |
+| [lexical](../examples/transfer/lexical.json) | 文本排序，每片至多 512 字节 | 22 片，第 0 行第 1 片的偏移应为 512，实际为 1024 |
+
+以下命令可离线复采并核对三份记录。采集环境为 CPython 3.13.2 和 SQLite 3.47.1。[命令行](../scripts/transfer.py)只用 Python 标准库、Lake 和仓库锁定的 Lean 工具链。
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/capture_transfer.py "$out/fresh"
+for name in ordered alternate lexical; do
+  cmp "examples/transfer/$name.json" "$out/fresh/$name.json"
+done
+python3 -S scripts/transfer.py "$out/fresh/ordered.json" --write "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --verify "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --restore "$out/received.txt"
+cat examples/signature44.txt examples/signature65.txt examples/signature87.txt | cmp - "$out/received.txt"
+for mode in --write --verify; do
+  status=0
+  python3 -S scripts/transfer.py examples/transfer/lexical.json "$mode" "$out/Refused.lean" || status=$?
+  test "$status" -eq 1
+done
+```
+
+[Lean 证明了检查通过与传输无损等价](../MlDsa/Transfer.lean)。`Transfer.sound` 保证原标签和所有字节按序恢复，并要求标签唯一、分片非空、偏移连续。`Transfer.slice` 给出任意分片在原始行中的位置和对应字节。`Transfer.byte_at` 进一步证明每个原始字节恰好落入一个分片，并能在相应的局部位置读回该字节。检查器同时比较小端整数和字节数，末尾丢失一个零也能发现。文本排序的拒绝证书还证明拼接后的字节确实不同。[独立反例](../tests/TransferEdit.lean.in)只改第一组的用例号，所有计数和字节都相同，仍可证明标签对应关系不成立。
+
+* **输入**为 UTF-8 JSON 对象，只含格式标记 `format`（值为 `public-transfer-v1`）、源记录数组 `source` 和按接收顺序排列的分片组数组 `stream`。源记录有级别 `level`（44、65 或 87）、正整数用例号 `testId` 和成对十六进制字符 `hex`。分片另有从零起算的字节偏移 `offset`。整数限九位十进制非负数，JSON 最多 128 KiB，两侧各至多 16 行、16 KiB 解码数据，总计至多 128 片。
+* **输出**中退出 0 表示通过，1 表示有证明的传输错误，2 表示输入格式、读写、工具或证书匹配错误。`--write` 和 `--verify` 对同一记录给出相同的 JSON 和退出码，拒绝证书亦然。`--restore` 只在通过后用接收的分片写出大写十六进制记录。输出路径须为新文件。
+* **信任边界**包括采集、JSON 与十六进制转换、证明生成和文本写出。证书绑定完整输入的 SHA-256，包含类型化数据。验证先逐字节比对证书，只用 `lean --trust=0` 运行重新生成的代码。此路径仅核对公开字节和标签，不验证签名语法、出处、真实性或 SQLite 实现。
+
 ## 分界点如何改变解析结果
 
 ML-DSA-44 的提示区前 80 字节保存索引，最后 4 字节记录每行结束时累计用了多少个索引。把前两个索引固定为 7，其余全填零。只改一个分界点，会发生什么？
@@ -59,11 +95,12 @@ ML-DSA-44 的提示区前 80 字节保存索引，最后 4 字节记录每行结
 ```bash
 lake build
 lake env lean tests/HintDemo.lean
+scripts/check.sh --transfer
 scripts/check.sh --lean
 scripts/check.sh
 scripts/check.sh --all
 ```
 
-`--lean` 审计公理依赖，运行内核重放并用 Nanoda 复核 38 个指定定理及其依赖。默认检查增加 60 条样本和单字节枚举。`--all` 覆盖 75 个公钥、75 个扩展私钥、75 个派生 w₁ 向量、360 个签名和 48 个边界用例。测试会输出密钥字段，请仅使用公开样本。
+`--transfer` 离线复采 SQLite 记录，检查命令行并用 Nanoda 复核 6 个传输定理及其依赖。`--lean` 还会审计公理依赖、运行内核重放并用 Nanoda 复核原有的 38 个指定定理及其依赖。默认检查增加 60 条样本和单字节枚举。`--all` 覆盖 75 个公钥、75 个扩展私钥、75 个派生 w₁ 向量、360 个签名和 48 个边界用例。测试会输出密钥字段，请仅使用公开样本。
 
 形式化结论覆盖生成的表达式和手写的循环、字段与内存模型。翻译器、Rust 类型对应、编译器和签名安全性均在证明范围之外。详见[信任边界](correspondence.md)。
