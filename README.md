@@ -1,6 +1,6 @@
 # RustCrypto ML-DSA codecs in Lean 4
 
-[![Verification](https://github.com/shencebebetterme/rustcrypto-ml-dsa-codec-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-dsa-codec-lean/actions/workflows/ci.yml)
+[![Verification](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml)
 [中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf)
 
 **Can a decoder return the right fields and still lose a byte?** For the
