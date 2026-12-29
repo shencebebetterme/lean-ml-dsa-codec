@@ -30,6 +30,7 @@ python3 vendor/lean-crypto-tactics/scripts/replay.py MlDsa tests/nanoda.json \
     MlDsa.Hint.mark_scan MlDsa.Hint.dense_canonical \
     MlDsa.Codec.injective MlDsa.Codec.rejects_iff
 
+python3 tests/signature.py
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path lift/Cargo.toml --check
 cargo clippy --locked --manifest-path lift/Cargo.toml --all-targets -- -D warnings

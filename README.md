@@ -37,6 +37,32 @@ lake build
 lake env lean tests/HintDemo.lean
 ```
 
+## Check a public signature record
+
+The [three examples](examples) are signature lines from the pinned ACVP
+preview. The [CLI](scripts/signature.py) accepts a single line of the form
+`signature LEVEL TEST_ID HEX`, with level 44, 65 or 87 and 1 to 4,628 bytes.
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 scripts/signature.py examples/signature44.txt --write "$out/Codec.lean"
+python3 scripts/signature.py examples/signature44.txt --verify "$out/Codec.lean"
+python3 scripts/signature.py examples/truncated.txt  # exit 1
+```
+
+The Lean evaluator picks a verdict. Kernel reduction independently proves
+it for every supplied byte. Success (0) also proves exact re-encoding.
+Rejection (1) proves absence of an encoding in the modeled RustCrypto
+domain. Errors (2) include invalid record syntax, I/O, proof mismatch and
+tool failure. A one-byte truncation exercises rejection.
+
+Verification compares the proof against fresh output including the SHA-256
+of the entire record and runs only regenerated Lean code. The wrapper and
+hex decoding are trusted. The test ID is a label. A successful parse does
+not authenticate the signature or establish ACVP provenance. Use public
+fixtures only, as the certificate includes the bytes.
+
 ## What the proof covers
 
 | Reviewer question | Where to look |

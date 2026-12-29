@@ -17,6 +17,23 @@ ML-DSA-44 的提示区前 80 字节保存索引，最后 4 字节记录每行结
 
 [实际对照](../interop/src/sweep.rs)固定三条公开的 NIST 样本前缀，改变 228 个位置的每个字节，各尝试 255 种新值。58,140 次结果与两套 Lean 解析模型逐项一致。RustCrypto 对每个成功结果还重新编码并比较原字节。拒绝原因来自 Lean 模型，Rust 接口只给出成功或失败。通过解析不代表能通过消息验签。
 
+## 核对一条公开签名编码
+
+[三个样例](../examples)直接取自仓内锁定的 ACVP 样本。[命令行](../scripts/signature.py)接收一行
+`signature LEVEL TEST_ID HEX`，级别为 44、65 或 87，字节数从 1 到 4,628。
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 scripts/signature.py examples/signature44.txt --write "$out/Codec.lean"
+python3 scripts/signature.py examples/signature44.txt --verify "$out/Codec.lean"
+python3 scripts/signature.py examples/truncated.txt  # exit 1
+```
+
+Lean 求值器先给出判定，内核随后对完整字节独立复核。退出 0 还证明可以逐字节重新编码。退出 1 证明该字节串在对应 RustCrypto 模型中没有合法编码。退出 2 表示格式错误、读写失败、证书不匹配或工具故障。截短一字节的样本会触发拒绝。
+
+验证时重建包含整份记录 SHA-256 的证书并逐字节比对，只运行重建的 Lean 源码。信任封装工具和十六进制解析。用例号仅作标签。格式通过无法证明签名真实性或数据出处。证书包含原始字节，请只使用公开样例。
+
 ## 接下来读哪三条证明
 
 1. [`Rust.canonical`](../MlDsa/Rust.lean) 说明任何成功解码的输入都能逐字节重建。另一个方向 `Rust.roundtrip` 证明合法字段编码后能恢复。
