@@ -1,7 +1,7 @@
-# RustCrypto ML-DSA codecs in Lean 4
+# Lean ML-DSA Codec
 
 [![Verification](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf)
+[中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
 
 **Can a decoder return the right fields and still lose a byte?** For the
 ML-DSA-44, -65 and -87 signature models, Lean proves that every successful
@@ -73,7 +73,7 @@ scripts/check.sh --all     # all 633 records, 14 source edits and the same sweep
 ```
 
 * **Proof replay.** [The audit](tests/Audit.lean) visits the library's
-  transitive dependencies. [The export check](vendor/lean-crypto-automation/scripts/replay.py)
+  transitive dependencies. [The export check](vendor/lean-crypto-tactics/scripts/replay.py)
   requires every named theorem to be present before
   [Nanoda](https://github.com/ammkrn/nanoda_lib) rechecks the exported closure
   under a [three-axiom allowlist](tests/nanoda.json).
@@ -93,5 +93,5 @@ control flow, fields and memory. The source translator, type correspondence
 and compiler are outside the proof. The project makes no claim about
 signature validity, side channels or scheme security.
 [Source map and assumptions](docs/correspondence.md) ·
-[Shared proof tools](https://github.com/shencebebetterme/lean-crypto-automation) ·
-[Vendored revision](vendor/lean-crypto-automation/UPSTREAM)
+[Shared proof tools](https://github.com/shencebebetterme/lean-crypto-tactics) ·
+[Vendored revision](vendor/lean-crypto-tactics/UPSTREAM)

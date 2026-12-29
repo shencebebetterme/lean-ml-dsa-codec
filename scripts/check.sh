@@ -7,13 +7,13 @@ case "${1:-}" in
     *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
 esac
 
-(cd vendor/lean-crypto-automation && sha256sum --quiet -c SHA256SUMS)
+(cd vendor/lean-crypto-tactics && sha256sum --quiet -c SHA256SUMS)
 lake build MlDsa +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/HintDemo.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlDsa
-python3 vendor/lean-crypto-automation/scripts/replay.py MlDsa tests/nanoda.json \
+python3 vendor/lean-crypto-tactics/scripts/replay.py MlDsa tests/nanoda.json \
     MlDsa.Source.Memory.zero_copy MlDsa.Source.Memory.take_peel MlDsa.Source.packLoop_eq \
     MlDsa.Source.encodeBlock_exact MlDsa.Source.decodeBlock_exact MlDsa.Source.norm_iff \
     MlDsa.Word.Layout.block_eq MlDsa.Word.lowMask_eq MlDsa.Word.Layout.shift_safe MlDsa.Word.Layout.extract_shift_safe \

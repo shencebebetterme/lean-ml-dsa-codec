@@ -86,7 +86,7 @@ The mutation checks modify only disposable copies of the three source files.
 They first compile an unchanged baseline, then check the translator or the
 specified Lean theorem. For each supported edit, the script compiles the
 new definitions and original proof prefix through that theorem. The shared
-[`#crypto_reject` command](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
+[`#crypto_reject` command](../vendor/lean-crypto-tactics/CryptoAutomation/Negative.lean)
 requires the selected unsolved-goal or failed-reflexivity diagnostic. It then discards the attempted
 declaration. A timeout, compiler error or unexpectedly successful proof fails
 the regression test. The unchanged baseline always includes all the proofs.
@@ -168,7 +168,7 @@ one public prefix per level.
 reads. [Scalar](../MlDsa/Scalar.lean) uses `word_exact` for subtraction
 before field reduction. [Range](../MlDsa/Range.lean) and
 [Dense](../MlDsa/Dense.lean) use `map_step` for inverse properties on
-reachable elements. The [vendored source](../vendor/lean-crypto-automation/UPSTREAM)
+reachable elements. The [vendored source](../vendor/lean-crypto-tactics/UPSTREAM)
 is a local Lake dependency. CI checks its SHA-256 manifest before building.
 Regenerate it with the shared library's `scripts/vendor.py` and review the
 diff when upgrading.
@@ -178,7 +178,7 @@ diff when upgrading.
 `scripts/check.sh --lean` builds the project, runs boundary examples, checks
 transitive axiom dependencies, and asks `leanchecker` to replay each module.
 It also exports 38 named theorems and their dependencies as JSON Lines.
-[The replay driver](../vendor/lean-crypto-automation/scripts/replay.py)
+[The replay driver](../vendor/lean-crypto-tactics/scripts/replay.py)
 checks that each requested name identifies a theorem record in the export,
 then sends that file to Nanoda. The accepted axioms are propositional extensionality, classical choice
 and quotient soundness. The byte streams and test outputs are never used as

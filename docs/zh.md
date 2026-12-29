@@ -1,4 +1,6 @@
-# 一个字节怎样把填充变成数据
+# Lean ML-DSA Codec · ML-DSA 编解码
+
+[Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
 
 [项目首页](../README.md) · [完整证明](../MlDsa/Neighborhood.lean) · [实验记录](sweep.md) · [源码对应表](correspondence.md)
 
@@ -25,7 +27,7 @@ ML-DSA-44 的提示区前 80 字节保存索引，最后 4 字节记录每行结
 
 [提取器](../lift/src/main.rs) 用 `syn` 解析两个锁定 crate 的三份源码，检查循环、切片和赋值目标，将打包运算、掩码、截断、范数判断和[提示区检查](../lift/src/hint.rs)翻译成 [Lean 定义](../MlDsa/Source/Generated.lean)。[块级证明](../MlDsa/Source/Refinement.lean)将这些表达式接入实际运行的模型。[字节缓冲区](../MlDsa/Source/Memory.lean)的低位复制和高位补零也有独立证明。
 
-14 项源码修改测试中，6 项被提取器拒绝，另外 8 项能生成 Lean 代码且会让指定证明失败。例如，行内的 `<` 换成 `≤` 就会改变对重复索引的处理。共用库的 [`#crypto_reject`](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean) 只接受预期的证明失败，避免把超时或无关编译错误计作成功。
+14 项源码修改测试中，6 项被提取器拒绝，另外 8 项能生成 Lean 代码且会让指定证明失败。例如，行内的 `<` 换成 `≤` 就会改变对重复索引的处理。共用库的 [`#crypto_reject`](../vendor/lean-crypto-tactics/CryptoAutomation/Negative.lean) 只接受预期的证明失败，避免把超时或无关编译错误计作成功。
 
 ## 复现
 
