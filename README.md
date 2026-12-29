@@ -1,13 +1,39 @@
 # Lean ML-DSA Codec
 
 [![Verification](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
+[中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
-**Can a decoder return the right fields and still lose a byte?** For the
+This Lean 4 library verifies the byte format of ML-DSA signatures. For the
 ML-DSA-44, -65 and -87 signature models, Lean proves that every successful
 parse re-encodes to the **exact input**. Even the padding is determined.
 The proof connects 128-bit packing, modular arithmetic and a dense hint
 array to an independent signed, little-endian specification.
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-dsa-codec)
+
+## What the proof covers
+
+| Reviewer question | Where to look |
+| --- | --- |
+| Does the model accept and reject exactly the right bytes? | [`Rust.decode_exact`, `canonical`, `roundtrip`](MlDsa/Rust.lean) cover arbitrary inputs. [`signature_exact`](MlDsa/Formats.lean) spells out the field conditions. |
+| What comes from real Rust source? | A [syntax translator](lift/src/main.rs) reads three files from two pinned crates. It emits [Lean terms](MlDsa/Source/Generated.lean) for packing, load/store, the norm guard and [hint checks and writes](lift/src/hint.rs). |
+| Why do the two hint parsers agree? | [One](MlDsa/Hint.lean) consumes prefixes and checks every pair. [The other](MlDsa/RustHint.lean) checks global cuts, compares neighbors and sets dense flags. [`access_bounds`](MlDsa/HintAudit.lean) covers slices and write indices even on paths with a later rejection. |
+| Can a shift, mask or cast lose a coefficient? | [Word lemmas](MlDsa/Word.lean), [buffer refinement](MlDsa/Source/Memory.lean) and [block composition](MlDsa/Chunks.lean) handle widths 3, 4, 6, 10, 13, 18 and 20. |
+| How do signed values enter the unsigned implementation? | [32-bit subtraction and norm](MlDsa/Scalar.lean), [signed offsets](MlDsa/Range.lean) and [key formats](MlDsa/KeyFormats.lean) use the same [refinement interface](MlDsa/Implementation.lean). |
+
+One API detail matters. An all-zero string of the correct length passes
+the format checks of FIPS 204 Algorithm 27. [RustCrypto `ml-dsa 0.1.3`](https://docs.rs/ml-dsa/0.1.3/ml_dsa/)
+also requires the absolute response coefficients to be strictly below γ₁ − β.
+The [executable regression](tests/Smoke.lean) checks both outcomes.
+
+| Wire length in bytes | Public key | Expanded key | Signature | w₁ |
+| --- | ---: | ---: | ---: | ---: |
+| ML-DSA-44 | 1,312 | 2,560 | 2,420 | 768 |
+| ML-DSA-65 | 1,952 | 4,032 | 3,309 | 768 |
+| ML-DSA-87 | 2,592 | 4,896 | 4,627 | 1,024 |
+
+The sizes are [checked in Lean](MlDsa/Formats.lean). The expanded key is the
+raw expanded format, distinct from the public 32-byte seed API.
 
 ## Two sevens, one changed byte
 
@@ -63,29 +89,6 @@ hex decoding are trusted. The test ID is a label. A successful parse does
 not authenticate the signature or establish ACVP provenance. Use public
 fixtures only, as the certificate includes the bytes.
 
-## What the proof covers
-
-| Reviewer question | Where to look |
-| --- | --- |
-| Does the model accept and reject exactly the right bytes? | [`Rust.decode_exact`, `canonical`, `roundtrip`](MlDsa/Rust.lean) cover arbitrary inputs. [`signature_exact`](MlDsa/Formats.lean) spells out the field conditions. |
-| What comes from real Rust source? | A [syntax translator](lift/src/main.rs) reads three files from two pinned crates. It emits [Lean terms](MlDsa/Source/Generated.lean) for packing, load/store, the norm guard and [hint checks and writes](lift/src/hint.rs). |
-| Why do the two hint parsers agree? | [One](MlDsa/Hint.lean) consumes prefixes and checks every pair. [The other](MlDsa/RustHint.lean) checks global cuts, compares neighbors and sets dense flags. [`access_bounds`](MlDsa/HintAudit.lean) covers slices and write indices even on paths with a later rejection. |
-| Can a shift, mask or cast lose a coefficient? | [Word lemmas](MlDsa/Word.lean), [buffer refinement](MlDsa/Source/Memory.lean) and [block composition](MlDsa/Chunks.lean) handle widths 3, 4, 6, 10, 13, 18 and 20. |
-| How do signed values enter the unsigned implementation? | [32-bit subtraction and norm](MlDsa/Scalar.lean), [signed offsets](MlDsa/Range.lean) and [key formats](MlDsa/KeyFormats.lean) use the same [refinement interface](MlDsa/Implementation.lean). |
-
-One API detail matters. An all-zero string of the correct length passes
-the format checks of FIPS 204 Algorithm 27. [RustCrypto `ml-dsa 0.1.3`](https://docs.rs/ml-dsa/0.1.3/ml_dsa/)
-also requires the absolute response coefficients to be strictly below γ₁ − β.
-The [executable regression](tests/Smoke.lean) checks both outcomes.
-
-| Wire length in bytes | Public key | Expanded key | Signature | w₁ |
-| --- | ---: | ---: | ---: | ---: |
-| ML-DSA-44 | 1,312 | 2,560 | 2,420 | 768 |
-| ML-DSA-65 | 1,952 | 4,032 | 3,309 | 768 |
-| ML-DSA-87 | 2,592 | 4,896 | 4,627 | 1,024 |
-
-The sizes are [checked in Lean](MlDsa/Formats.lean). The expanded key is the
-raw expanded format, distinct from the public 32-byte seed API.
 
 ## Reproduce the evidence
 
