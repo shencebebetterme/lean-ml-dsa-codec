@@ -1,7 +1,101 @@
 # Lean ML-DSA Codec
 
-[![Verification](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Read the proof](MlDsa/Rust.lean) · [Rust correspondence](docs/correspondence.md) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+Check the byte layout of ML-DSA signatures. Lean proves that every successful parse in the model re-encodes to the original bytes.
+
+[中文导读](docs/zh.md) · [Check one record](#check-a-public-signature-record) · [Rust correspondence](docs/correspondence.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+
+> **All 10,356 bytes arrived. SQLite put offset 1024 before 512.**
+
+A CSV import left the fragment offsets in a `TEXT` column. Use Lean to check reassembly first,
+then [check the ML-DSA codec](#check-a-public-signature-record) for byte-for-byte recovery.
+
+## Reassemble public records from CSV and SQLite
+
+With Lean 4.35.0, Lake and Python 3.10+ installed, run the [checker](scripts/transfer.py) offline
+from the repository root. The [stored records](examples/transfer) require no database, Rust build or extra Python packages.
+
+```sh
+lake build MlDsa.Transfer
+python3 -S scripts/transfer.py examples/transfer/ordered.json
+
+# Counterexample, expected exit 1
+python3 -S scripts/transfer.py examples/transfer/lexical.json
+```
+
+The [recorder](scripts/capture_transfer.py) splits [three public records](examples)
+into 22 fragments of up to 512 bytes, writes CSV and imports it into SQLite.
+Both queries return the same total length. Only the ordering expression changes.
+
+| Query and capture | Offsets in the first row | `bytesMatch` | Exit |
+| --- | --- | --- | ---: |
+| [`ORDER BY seq, CAST(base AS INTEGER)`](examples/transfer/ordered.json) | 0, 512, 1024, 1536, 2048 | `true` | 0 |
+| [`ORDER BY seq, base`](examples/transfer/lexical.json) | 0, 1024, 1536, 2048, 512 | `false` | 1 |
+
+The JSON reports `badOffset` at **the second fragment of the first row** (`row=0`, `part=1`),
+with `expected=512` and `actual=1024`. Keep the row order and sort the offsets numerically
+within each row. The [Lean checker](MlDsa/Transfer.lean) reads fragments in the order supplied.
+
+An [alternate capture](examples/transfer/alternate.json) reverses the requested file order
+and uses 997-byte chunks. All three records reassemble correctly from 12 fragments.
+
+### Recapture and compare the files
+
+The capture used CPython 3.13.2 with SQLite 3.47.1. This optional step uses Python’s
+`sqlite3` module to reproduce the queries. The comparison checks the restored text
+against the original files, and the loop verifies the refusal certificate.
+
+```sh
+lake build MlDsa.Transfer
+out=$(mktemp -d)
+python3 -S scripts/capture_transfer.py "$out/fresh"
+for name in ordered alternate lexical; do
+  cmp "examples/transfer/$name.json" "$out/fresh/$name.json" || exit 1
+done
+python3 -S scripts/transfer.py "$out/fresh/ordered.json" --write "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --verify "$out/Transfer.lean"
+python3 -S scripts/transfer.py examples/transfer/ordered.json --restore "$out/received.txt"
+cat examples/signature44.txt examples/signature65.txt examples/signature87.txt | cmp - "$out/received.txt"
+for mode in --write --verify; do
+  status=0
+  python3 -S scripts/transfer.py examples/transfer/lexical.json "$mode" "$out/Refused.lean" || status=$?
+  test "$status" -eq 1 || exit 1
+done
+```
+
+### What the transfer proof guarantees
+
+[Lean proves the check equivalent to lossless transfer](MlDsa/Transfer.lean).
+`Transfer.sound` recovers every original label and byte in order and requires
+unique labels, nonempty fragments and contiguous offsets. `Transfer.slice`
+locates any fragment in its original row. `Transfer.byte_at` proves that
+each original byte belongs to exactly one fragment position and gives the
+corresponding local read. The checker compares little-endian
+words **and widths**, so dropping a trailing zero is observable. In the text
+sort case the kernel proves both the first offset error and unequal payloads.
+An [independent test](tests/TransferEdit.lean.in) changes only the first
+group’s test ID. Lean proves that all counts and payloads agree and that the mismatched
+label violates the transfer contract.
+
+* **The input** is a UTF-8 JSON object with exactly three fields. It has `format` set to
+  `public-transfer-v1`, `source` containing rows and `stream` containing
+  one array of fragments per row in observed order. A row has `level`
+  (44, 65 or 87), positive `testId` and `hex` with complete byte pairs.
+  A fragment adds a zero-based byte `offset`. Integers use at most nine
+  decimal digits. The limits are 128 KiB of JSON, 16 rows and 16 KiB of
+  decoded bytes per side, and 128 fragments in total.
+* **Exit code 0** means accepted, 1 means a proven transfer fault and
+  2 covers malformed input, I/O, tool failure or certificate mismatch.
+  `--write` and `--verify` report the same JSON and status for a given
+  capture, including a refusal. `--restore` writes signature lines using
+  uppercase hex from accepted fragments only. Output paths must be new.
+* **The certificate** binds the entire JSON file by SHA-256 and
+  includes the typed data. Verification compares bytes before running only
+  regenerated code with `lean --trust=0`. Trust the capture, JSON and hex
+  conversion, proof emitter and text writer. This path treats payloads as
+  opaque public bytes. It does not validate signature syntax, provenance,
+  authenticity or the SQLite implementation.
+
+## What the proof covers
 
 This Lean 4 library verifies the byte format of ML-DSA signatures. For the
 ML-DSA-44, -65 and -87 signature models, Lean proves that every successful
@@ -9,9 +103,7 @@ parse re-encodes to the **exact input**. Even the padding is determined.
 The proof connects 128-bit packing, modular arithmetic and a dense hint
 array to an independent signed, little-endian specification.
 
-[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-dsa-codec)
-
-## What the proof covers
+[Read the codec proof](MlDsa/Rust.lean) · [FIPS 204 §7](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf)
 
 | Reviewer question | Where to look |
 | --- | --- |
@@ -89,73 +181,11 @@ hex decoding are trusted. The test ID is a label. A successful parse does
 not authenticate the signature or establish ACVP provenance. Use public
 fixtures only, as the certificate includes the bytes.
 
-## Reassemble public records from CSV and SQLite
-
-All **10,356 bytes** arrive in 22 fragments. Does each row still contain
-the right bytes in the right order? The [recorder](scripts/capture_transfer.py)
-splits the three public files above, writes CSV, imports it into SQLite and
-captures the returned groups. CSV offsets enter a `TEXT` column. On the
-first row, ordering by text returns `0, 1024, 1536, 2048, 512`.
-
-| [Capture](examples/transfer) | SQLite ordering within each row | Result |
-| --- | --- | --- |
-| [ordered](examples/transfer/ordered.json) | Numeric offsets, 512-byte chunks | 22 fragments, all three files recovered |
-| [alternate](examples/transfer/alternate.json) | Numeric offsets, 997-byte chunks, reverse file order | 12 fragments, the same bytes in the requested row order |
-| [lexical](examples/transfer/lexical.json) | Text offsets, 512-byte chunks | 22 fragments, row 0 part 1 starts at 1024 instead of 512 |
-
-Reproduce all three observations offline. The capture used CPython 3.13.2
-with SQLite 3.47.1. The [CLI](scripts/transfer.py) uses only the standard
-library, Lake and the pinned Lean toolchain.
-
-```sh
-lake build
-out=$(mktemp -d)
-python3 -S scripts/capture_transfer.py "$out/fresh"
-for name in ordered alternate lexical; do
-  cmp "examples/transfer/$name.json" "$out/fresh/$name.json"
-done
-python3 -S scripts/transfer.py "$out/fresh/ordered.json" --write "$out/Transfer.lean"
-python3 -S scripts/transfer.py examples/transfer/ordered.json --verify "$out/Transfer.lean"
-python3 -S scripts/transfer.py examples/transfer/ordered.json --restore "$out/received.txt"
-cat examples/signature44.txt examples/signature65.txt examples/signature87.txt | cmp - "$out/received.txt"
-for mode in --write --verify; do
-  status=0
-  python3 -S scripts/transfer.py examples/transfer/lexical.json "$mode" "$out/Refused.lean" || status=$?
-  test "$status" -eq 1
-done
-```
-
-[Lean proves the check equivalent to lossless transfer](MlDsa/Transfer.lean).
-`Transfer.sound` recovers every original label and byte in order and requires
-unique labels, nonempty fragments and contiguous offsets. `Transfer.slice`
-locates any fragment in its original row. `Transfer.byte_at` proves that
-each original byte belongs to exactly one fragment position and gives the
-corresponding local read. The checker compares little-endian
-words **and widths**, so dropping a trailing zero is observable. In the text
-sort case the kernel proves both the first offset error and unequal payloads.
-An [independent test](tests/TransferEdit.lean.in) changes only the first
-group's test ID. All counts and payloads agree, yet the label proof fails.
-
-* **The input** is a UTF-8 JSON object with exactly three fields. It has `format` set to
-  `public-transfer-v1`, `source` containing rows and `stream` containing
-  one array of fragments per row in observed order. A row has `level`
-  (44, 65 or 87), positive `testId` and `hex` with complete byte pairs.
-  A fragment adds a zero-based byte `offset`. Integers use at most nine
-  decimal digits. The limits are 128 KiB of JSON, 16 rows and 16 KiB of
-  decoded bytes per side, and 128 fragments in total.
-* **Exit code 0** means accepted, 1 means a proven transfer fault and
-  2 covers malformed input, I/O, tool failure or certificate mismatch.
-  `--write` and `--verify` report the same JSON and status for a given
-  capture, including a refusal. `--restore` writes signature lines using
-  uppercase hex from accepted fragments only. Output paths must be new.
-* **The certificate** binds the entire JSON file by SHA-256 and
-  includes the typed data. Verification compares bytes before running only
-  regenerated code with `lean --trust=0`. Trust the capture, JSON and hex
-  conversion, proof emitter and text writer. This path treats payloads as
-  opaque public bytes. It does not validate signature syntax, provenance,
-  authenticity or the SQLite implementation.
-
 ## Reproduce the evidence
+
+[Manual verification workflow](https://github.com/shencebebetterme/lean-ml-dsa-codec/actions/workflows/ci.yml)
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-dsa-codec)
 
 On Linux x86-64 use Bash, elan, rustup and Python 3.10+. The toolchain files
 pin Lean and Rust. The full run fetches pinned NIST ACVP data on first use.
